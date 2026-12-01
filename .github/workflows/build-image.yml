@@ -1,8 +1,9 @@
 # Builds a ready-to-burn Raspberry Pi OS image with the deck built in.
 #
-#  * Push a tag like v1, v2 ... (or press "Run workflow" on the Actions tab).
-#  * About 1-2 hours later the image is attached to a Release (for tags) and to
-#    the workflow run (as an artifact, kept 7 days).
+#  * On GitHub: Releases -> "Draft a new release" -> new tag (v1, v2 ...) -> Publish.
+#    (Pushing a tag like v1 works too, or "Run workflow" on the Actions tab.)
+#  * About 1-2 hours later the image is attached to that Release, and to the
+#    workflow run as an artifact (kept 7 days).
 #  * Burn it with Raspberry Pi Imager ("Use custom"), set Wi-Fi and a username in
 #    Imager's settings, and start the Pi. It sets itself up from the internet.
 #
@@ -12,6 +13,8 @@ name: Build deck image
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
     tags: ["v*"]
 
@@ -60,7 +63,7 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Attach the image to a release (tags only)
+      - name: Attach the image to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:

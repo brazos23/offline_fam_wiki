@@ -63,7 +63,9 @@ shows progress, and you can keep using the deck.
 
 **Making a new image:** the image is built on GitHub from this repository by the
 workflow in `.github/workflows/build-image.yml`. It takes about 1–2 hours.
-- Push a tag such as `v2`, and the image is attached to a new Release.
+- On GitHub, open **Releases → Draft a new release**, type a new tag such as `v2`,
+  and click **Publish release**. The image is attached to that release when the build
+  finishes.
 - Or open **Actions → Build deck image → Run workflow**, and the image is attached to
   that run for 7 days.
 
