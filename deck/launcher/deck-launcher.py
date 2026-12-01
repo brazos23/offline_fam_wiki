@@ -8,8 +8,10 @@ via a narrow sudo rule), open apps, shut down. Started by deck-home when the
 desktop session starts; runs as the desktop user.
 """
 
+import io
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -46,6 +48,30 @@ APPS = {
     "terminal": ["lxterminal"],
 }
 TOGGLES = {"wifi", "hotspot", "relay", "bluetooth", "vpn"}
+MODES = {"off", "wifi", "hotspot", "relay"}
+
+try:  # Raspberry Pi OS: apt install python3-qrcode (setup does this)
+    import qrcode
+    import qrcode.image.svg
+except ImportError:
+    qrcode = None
+
+
+def wifi_escape(text):
+    """Escape a value for a WIFI: QR code: backslash, semicolon, comma, colon and quote."""
+    return "".join("\\" + ch if ch in '\\;,:"' else ch for ch in text)
+
+
+def qr_svg(text):
+    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2,
+                      error_correction=qrcode.constants.ERROR_CORRECT_M)
+    buf = io.BytesIO()
+    img.save(buf)
+    svg = buf.getvalue().decode()
+    svg = svg[svg.index("<svg"):]
+    # Let the page size it; keep the modules crisp.
+    svg = re.sub(r'\swidth="[^"]*"\sheight="[^"]*"', ' shape-rendering="crispEdges"', svg, count=1)
+    return svg.encode()
 
 
 def ctl(*args, timeout=90):
@@ -109,6 +135,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, f.read(), "text/html; charset=utf-8")
         if path == "/api/ping":
             return self.send(200, {"ok": True})
+        if path == "/api/qr":
+            # Phones join the hotspot by scanning these. Made here, from the real
+            # hotspot name and password, so nothing has to be printed or typed.
+            if qrcode is None:
+                return self.send(404, {"error": "python3-qrcode is not installed"})
+            what = self.path.split("what=", 1)[-1].split("&", 1)[0] if "what=" in self.path else ""
+            st = ctl("status", timeout=30)
+            hs = st.get("hotspot") if isinstance(st, dict) else None
+            if not hs or not hs.get("configured"):
+                return self.send(404, {"error": "no hotspot"})
+            if what == "wifi":
+                text = "WIFI:T:WPA;S:%s;P:%s;;" % (wifi_escape(hs.get("ssid") or ""), wifi_escape(hs.get("password") or ""))
+            elif what == "wiki":
+                # The IP address, not wiki.lan: some Android phones ignore the hotspot's names.
+                text = "http://%s/" % (hs.get("address") or "10.42.0.1")
+            else:
+                return self.send(400, {"error": "what=wifi or what=wiki"})
+            return self.send(200, qr_svg(text), "image/svg+xml")
         if path == "/api/status":
             st = ctl("status", timeout=30)
             if isinstance(st, dict) and "wifi" in st:
@@ -128,6 +172,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/set":
             item, on = body.get("item"), body.get("on")
+            if item == "mode":
+                value = body.get("value")
+                if value not in MODES:
+                    return self.send(400, {"ok": False, "error": "unknown mode"})
+                return self.send(200, ctl("mode", value))
             if item not in TOGGLES or not isinstance(on, bool):
                 return self.send(400, {"ok": False, "error": "unknown setting"})
             return self.send(200, ctl(item, "on" if on else "off"))

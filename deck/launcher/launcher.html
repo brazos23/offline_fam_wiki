@@ -45,17 +45,37 @@
   .app.wiki small { margin:0; text-align:left; font-size:.9rem; }
   .app.power .ico { background:#3d3a33; }
 
-  .toggles { display:grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2vw; }
-  .toggle { display:flex; flex-direction:column; gap:.6vh; align-items:flex-start; text-align:left;
-            padding: 1.6vh 1.1vw; border-radius:16px; background:var(--card); border:2px solid var(--line);
+  .conn { display:grid; grid-template-columns: 3fr 2fr; gap: 1.2vw; align-items:stretch; }
+
+  /* Network: one selector, exactly one choice at a time */
+  .netbox { display:flex; flex-direction:column; gap: .8vh; padding: 1.2vh .8vw; border-radius:20px;
+            background:var(--card); border:2px solid var(--line); }
+  .netbox .head { display:flex; justify-content:space-between; align-items:baseline; padding: 0 .3rem; }
+  .netbox .head b { font-size: 1rem; }
+  .netbox .head span { color:var(--muted); font-size:.8rem; }
+  .segs { display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius:14px;
+          background:#efe6d3; flex:1; }
+  .seg { display:flex; flex-direction:column; align-items:center; justify-content:center; gap: .5vh; text-align:center;
+         padding: 1vh .3vw; border-radius:11px; border:0; background:transparent; color:#3f3d37; min-height: clamp(70px, 13vh, 112px); }
+  .seg svg { width: clamp(18px, 3.6vh, 28px); height: clamp(18px, 3.6vh, 28px); }
+  .seg b { font-size: .92rem; line-height:1.15; }
+  .seg small { font-size: .74rem; line-height:1.2; opacity:.85; }
+  .seg[aria-checked="true"] { background:var(--accent); color:var(--on-accent); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .seg:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .seg.unavailable { opacity:.55; }
+  .seg.busy { opacity:.6; }
+
+  .toggles { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2vw; }
+  .toggle { display:flex; flex-direction:column; gap:.3vh; align-items:flex-start; text-align:left;
+            padding: 1.4vh 1vw; border-radius:16px; background:var(--card); border:2px solid var(--line);
             min-height: clamp(84px, 17vh, 140px); position:relative; }
-  .toggle .top { display:flex; width:100%; justify-content:space-between; align-items:center; }
-  .toggle .tico { width: clamp(30px, 5.5vh, 44px); height: clamp(30px, 5.5vh, 44px); border-radius:12px;
+  .toggle .top { display:flex; width:100%; justify-content:space-between; align-items:center; margin-bottom:.4vh; }
+  .toggle .tico { width: clamp(28px, 5vh, 40px); height: clamp(28px, 5vh, 40px); border-radius:12px;
                   background:#ece5d6; color:var(--muted); display:flex; align-items:center; justify-content:center; }
   .toggle .tico svg { width:58%; height:58%; }
   .toggle b { font-size: 1rem; line-height:1.2; }
-  .toggle .state { color:var(--muted); font-size:.82rem; line-height:1.25; overflow:hidden; text-overflow:ellipsis;
-                   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .toggle .desc { color:#3f3d37; font-size:.8rem; line-height:1.25; }
+  .toggle .state { color:var(--muted); font-size:.8rem; font-weight:600; line-height:1.25; margin-top:auto; }
   .switch { width: 44px; height: 26px; border-radius: 13px; background: var(--off); position:relative; flex:none;
             transition: background .15s; }
   .switch::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%;
@@ -64,14 +84,52 @@
   .toggle[aria-checked="true"] .switch { background: var(--accent); }
   .toggle[aria-checked="true"] .switch::after { left: 21px; }
   .toggle[aria-checked="true"] .tico { background: var(--accent); color: var(--on-accent); }
+  .toggle[aria-checked="true"] .state { color: var(--accent); }
   .toggle.busy { opacity:.6; pointer-events:none; }
   .toggle.unavailable { opacity:.55; }
   .toggle.unavailable .switch { visibility:hidden; }
 
-  .info { display:none; background:var(--card); border:2px solid var(--accent); border-radius:14px;
-          padding: 1.2vh 1.2vw; font-size:.95rem; }
-  .info.show { display:block; }
-  .info b { color: var(--accent); }
+  /* Phones: one QR code at a time (side-by-side codes get mis-scanned) */
+  .qrpanel { display:none; align-items:center; gap: 1.4vw; background:var(--card); border:2px solid var(--accent);
+             border-radius:16px; padding: 1vh 1.4vw; }
+  .qrpanel.show { display:flex; }
+  .qrpanel .qr { width: clamp(80px, 15vh, 120px); height: clamp(80px, 15vh, 120px); flex:none; }
+  .qrtext { display:flex; flex-direction:column; gap:.2rem; flex:1; min-width:0; }
+  .qrtext b { font-size: 1.25rem; color:var(--accent); }
+  .qrtext span { font-size:.92rem; }
+  .qrtext small { font-size:.8rem; color:var(--muted); }
+  .qrpick { display:flex; gap:4px; padding:4px; border-radius:14px; background:#efe6d3; flex:none; }
+  .qrpanel .qrpick { flex-direction:column; }
+  .qrpick button { padding:.55rem 1rem; border-radius:10px; border:0; background:transparent; color:#3f3d37;
+                   font-weight:600; font-size:.9rem; text-align:left; }
+  .qrpick button[aria-checked="true"] { background:var(--accent); color:var(--on-accent); box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .qr svg, .qr img { width:100%; height:100%; display:block; }
+  .qrbar { display:none; align-items:center; gap:.6rem; background:var(--card); border:2px solid var(--accent);
+           border-radius:14px; padding:.35rem .35rem .35rem .8rem; font-size:.85rem; line-height:1.3; }
+  .qrbar span { flex:1; }
+  .qrbar b { color:var(--accent); }
+  .qrbar button { flex:none; padding:.6rem .8rem; border-radius:10px; border:0; background:var(--accent);
+                  color:var(--on-accent); font-weight:600; font-size:.85rem; }
+  /* Small screens (the 7" display): a one-line bar with a button that opens the codes */
+  @media (max-height: 600px) {
+    .qrpanel.show { display:none; }
+    .qrbar.show { display:flex; }
+    main { gap: 1.6vh; padding: 2.6vh 4vw; }
+    h2 { margin-bottom: .8vh; }
+    .app { min-height: 92px; padding: 1vh .8vw; gap: 1vh; }
+    .seg { min-height: 58px; padding: .6vh .3vw; }
+    .toggle { min-height: 78px; padding: 1vh .9vw; }
+    #qrdlg { padding: .9rem 1.1rem; }
+    #qrdlg .qrpick { margin-bottom: .4rem; }
+    #qrdlg .qr { width: min(200px, 44vh); height: min(200px, 44vh); margin-bottom: .2rem; }
+    #qrdlg .qrtext { margin-bottom: .6rem; }
+    #qrdlg .btn { padding: .6rem .8rem; }
+  }
+  #qrdlg { max-width: 24rem; text-align:center; }
+  #qrdlg .qrpick { display:grid; grid-template-columns: 1fr 1fr; margin-bottom: .8rem; }
+  #qrdlg .qrpick button { text-align:center; }
+  #qrdlg .qr { width: min(240px, 50vh); height: min(240px, 50vh); margin: 0 auto .5rem; }
+  #qrdlg .qrtext { align-items:center; margin-bottom: 1rem; }
 
   .toast { position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); max-width: 90vw;
            background:#2b2a26; color:#fff; padding:.8rem 1.2rem; border-radius:12px; font-size:.95rem;
@@ -93,7 +151,7 @@
   @media (max-width: 760px) {
     .apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .app.wiki { grid-column: 1 / -1; }
-    .toggles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .conn { grid-template-columns: 1fr; }
     body { overflow:auto; }
     main { height:auto; }
   }
@@ -163,31 +221,53 @@
 
   <section aria-labelledby="conn-h">
     <h2 id="conn-h">Connections <span style="text-transform:none;letter-spacing:0;font-weight:400">· all start off to save battery</span></h2>
-    <div class="toggles">
-      <button class="toggle" data-item="wifi" role="switch" aria-checked="false" type="button">
-        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10.5 10.5 0 0 1 14 0"/><path d="M8.5 15.5a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></span><span class="switch"></span></span>
-        <b>Wi-Fi</b><span class="state">Off</span>
-      </button>
-      <button class="toggle" data-item="hotspot" role="switch" aria-checked="false" type="button">
-        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M11 18h2"/><path d="M4.5 8.5a6 6 0 0 0 0 7M19.5 8.5a6 6 0 0 1 0 7"/></svg></span><span class="switch"></span></span>
-        <b>Phone hotspot</b><span class="state">Off</span>
-      </button>
-      <button class="toggle" data-item="relay" role="switch" aria-checked="false" type="button">
-        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg></span><span class="switch"></span></span>
-        <b>Internet relay</b><span class="state">Needs USB adapter</span>
-      </button>
-      <button class="toggle" data-item="bluetooth" role="switch" aria-checked="false" type="button">
-        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></span><span class="switch"></span></span>
-        <b>Bluetooth</b><span class="state">Off</span>
-      </button>
-      <button class="toggle" data-item="vpn" role="switch" aria-checked="false" type="button">
-        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9.5a2 2 0 0 1 4 0V11"/></svg></span><span class="switch"></span></span>
-        <b>VPN</b><span class="state">Not set up</span>
-      </button>
+    <div class="conn">
+      <div class="netbox">
+        <div class="head"><b id="net-h">Network</b><span>Pick one</span></div>
+        <div class="segs" role="radiogroup" aria-labelledby="net-h">
+          <button class="seg" data-mode="off" role="radio" aria-checked="true" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+            <b>Off</b><small>Saves battery</small>
+          </button>
+          <button class="seg" data-mode="wifi" role="radio" aria-checked="false" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10.5 10.5 0 0 1 14 0"/><path d="M8.5 15.5a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>
+            <b>Wi-Fi</b><small>Internet for the deck</small>
+          </button>
+          <button class="seg" data-mode="hotspot" role="radio" aria-checked="false" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M11 18h2"/><path d="M4.5 8.5a6 6 0 0 0 0 7M19.5 8.5a6 6 0 0 1 0 7"/></svg>
+            <b>Phone hotspot</b><small>Phones connect to the deck</small>
+          </button>
+          <button class="seg" data-mode="relay" role="radio" aria-checked="false" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg>
+            <b>Internet relay</b><small>Phones get internet too</small>
+          </button>
+        </div>
+      </div>
+      <div class="toggles">
+        <button class="toggle" data-item="bluetooth" role="switch" aria-checked="false" type="button">
+          <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></span><span class="switch"></span></span>
+          <b>Bluetooth</b><span class="desc">Keyboards, speakers</span><span class="state">Off</span>
+        </button>
+        <button class="toggle" data-item="vpn" role="switch" aria-checked="false" type="button">
+          <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9.5a2 2 0 0 1 4 0V11"/></svg></span><span class="switch"></span></span>
+          <b>VPN</b><span class="desc">Private link home</span><span class="state">Not set up</span>
+        </button>
+      </div>
     </div>
   </section>
 
-  <div class="info" id="hsinfo" role="status"></div>
+  <div class="qrpanel" id="qrpanel" role="status">
+    <div class="qr" id="qr-inline"></div>
+    <div class="qrtext"><b class="qr-title"></b><span class="qr-line"></span><small class="qr-hint"></small></div>
+    <div class="qrpick" role="radiogroup" aria-label="Which QR code to show">
+      <button type="button" role="radio" data-qr="wifi">1 · Join Wi-Fi</button>
+      <button type="button" role="radio" data-qr="wiki">2 · Open wiki</button>
+    </div>
+  </div>
+  <div class="qrbar" id="qrbar" role="status">
+    <span id="qrbar-text"></span>
+    <button type="button" id="qr-open">Show QR codes</button>
+  </div>
 </main>
 
 <dialog id="powerdlg" aria-labelledby="pw-h">
@@ -197,6 +277,19 @@
     <button class="btn danger" id="pw-off" type="button">Shut down</button>
     <button class="btn" id="pw-reboot" type="button">Restart</button>
     <button class="btn primary" id="pw-cancel" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="qrdlg" aria-label="Connect a phone">
+  <div class="qrpick" role="radiogroup" aria-label="Which QR code to show">
+    <button type="button" role="radio" data-qr="wifi">1 · Join Wi-Fi</button>
+    <button type="button" role="radio" data-qr="wiki">2 · Open wiki</button>
+  </div>
+  <div class="qr" id="qr-big"></div>
+  <div class="qrtext"><b class="qr-title"></b><span class="qr-line"></span></div>
+  <div class="row">
+    <button class="btn" id="qr-next" type="button">Next: open wiki →</button>
+    <button class="btn primary" id="qr-done" type="button">Done</button>
   </div>
 </dialog>
 
@@ -232,6 +325,9 @@
   }
 
   // ---- connections ----
+  var WIKI_NAME = "wiki.lan";   // readable address for phones (the deck answers it on its hotspot)
+  var MODE_BUSY = "mode";
+
   function setCard(item, on, text, unavailable) {
     var el = document.querySelector('.toggle[data-item="' + item + '"]');
     el.setAttribute("aria-checked", on ? "true" : "false");
@@ -239,40 +335,104 @@
     if (!busy[item]) el.querySelector(".state").textContent = text;
   }
 
-  function render(s) {
-    last = s;
-    setCard("wifi", s.wifi.on, s.wifi.on ? s.wifi.network + (s.wifi.device === "USB adapter" ? " · USB adapter" : "") : "Off");
+  var SEG_DESC = { off: "Saves battery", wifi: "Internet for the deck", hotspot: "Phones connect to the deck",
+                   relay: "Phones get internet too" };
+
+  function renderModes(s) {
+    Array.prototype.forEach.call(document.querySelectorAll(".seg"), function (el) {
+      var m = el.dataset.mode;
+      el.setAttribute("aria-checked", s.mode === m ? "true" : "false");
+      var unavailable = (m === "relay" && !s.usb_adapter && s.mode !== "relay") ||
+                        (m === "hotspot" && !s.hotspot.configured);
+      el.classList.toggle("unavailable", unavailable);
+      if (busy[MODE_BUSY] === m) return;
+      var small = el.querySelector("small");
+      if (m === "relay" && !s.usb_adapter && s.mode !== "relay") small.textContent = "Needs USB adapter";
+      else if (m === "hotspot" && !s.hotspot.configured) small.textContent = "Not set up";
+      else if (m === "wifi" && s.mode === "wifi" && s.wifi.network) small.textContent = s.wifi.network;
+      else small.textContent = SEG_DESC[m];
+    });
+  }
+
+  // ---- QR codes for phones: one at a time, always starting on the Wi-Fi code ----
+  var qrStep = "wifi";
+  var qrKey = "";        // changes when the hotspot name/password/address changes
+  var qrCache = {};
+
+  function loadQR(what, box) {
+    var key = what + "|" + qrKey;
+    function put(svg) { box.innerHTML = svg || ""; }
+    if (qrCache[key] !== undefined) { put(qrCache[key]); return; }
+    fetch("/api/qr?what=" + what).then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (svg) {
+        // Only accept an SVG from our own helper.
+        qrCache[key] = /^<svg[\s>]/.test(svg) ? svg : "";
+        put(qrCache[key]);
+      }).catch(function () { put(""); });
+  }
+
+  function renderQR() {
+    var s = last;
+    if (!s) return;
     var hs = s.hotspot;
-    setCard("hotspot", hs.on, !hs.configured ? "Not set up" : hs.on ? "On · " + (hs.ssid || "") : "Off", !hs.configured);
-    setCard("relay", s.relay, s.relay ? "Sharing internet with phones" : (s.usb_adapter ? "Off · adapter ready" : "Needs USB adapter"),
-            !s.usb_adapter && !s.relay);
+    var phones = s.mode === "hotspot" || s.mode === "relay";
+    var addr = hs.address || "10.42.0.1";
+    var info = qrStep === "wifi"
+      ? { title: hs.ssid || "", line: "Scan to join the Wi-Fi" + (hs.password ? " · password " + hs.password : ""),
+          hint: "Step 1 of 2" }
+      : { title: WIKI_NAME, line: s.mode === "relay" ? "Scan to open the wiki · internet works too"
+                                                       : "Scan to open the wiki · or type " + addr,
+          hint: "Step 2 of 2" };
+
+    ["qrpanel", "qrbar"].forEach(function (id) { $(id).classList.toggle("show", phones); });
+    $("qrbar-text").textContent = "";
+    if (phones) {
+      var t = $("qrbar-text");
+      t.append("Phones: join ");
+      var b1 = document.createElement("b"); b1.textContent = hs.ssid || ""; t.append(b1);
+      if (hs.password) { t.append(" (password "); var b2 = document.createElement("b"); b2.textContent = hs.password; t.append(b2, ")"); }
+      t.append(", then open ");
+      var b3 = document.createElement("b"); b3.textContent = WIKI_NAME; t.append(b3);
+    } else if (dlg2.open) {
+      dlg2.close();
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll(".qr-title"), function (n) { n.textContent = info.title; });
+    Array.prototype.forEach.call(document.querySelectorAll(".qr-line"), function (n) { n.textContent = info.line; });
+    Array.prototype.forEach.call(document.querySelectorAll(".qr-hint"), function (n) { n.textContent = info.hint; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-qr]"), function (n) {
+      n.setAttribute("aria-checked", n.dataset.qr === qrStep ? "true" : "false");
+    });
+    $("qr-next").style.display = qrStep === "wifi" ? "" : "none";
+    if (phones) {
+      loadQR(qrStep, $("qr-inline"));
+      if (dlg2.open) loadQR(qrStep, $("qr-big"));
+    }
+  }
+
+  function render(s) {
+    var newKey = [s.hotspot.ssid, s.hotspot.password, s.hotspot.address].join("|");
+    var wasPhones = last && (last.mode === "hotspot" || last.mode === "relay");
+    var isPhones = s.mode === "hotspot" || s.mode === "relay";
+    if (newKey !== qrKey) { qrKey = newKey; qrCache = {}; }
+    if (isPhones && !wasPhones) qrStep = "wifi";   // a fresh hotspot always starts on the Wi-Fi code
+    last = s;
+
+    renderModes(s);
     var bt = s.bluetooth.on;
     setCard("bluetooth", bt === true, bt === null ? "Not available" : bt ? "On" : "Off", bt === null);
     setCard("vpn", s.vpn.on, !s.vpn.configured ? "Not set up" : s.vpn.on ? "On · " + s.vpn.name : "Off", !s.vpn.configured);
 
     var net = $("net");
     if (s.internet) {
-      net.textContent = s.wifi.on ? "Online via Wi-Fi" : s.ethernet ? "Online via Ethernet" : "Online";
+      net.textContent = s.mode === "relay" ? "Online · sharing with phones"
+        : s.wifi.on ? "Online via Wi-Fi" : s.ethernet ? "Online via Ethernet" : "Online";
       net.className = "net online";
     } else {
       net.textContent = "Offline · the library still works";
       net.className = "net";
     }
-
-    var info = $("hsinfo");
-    if (hs.on) {
-      info.innerHTML = "";
-      var parts = [["Phones: join the Wi-Fi ", ""], [hs.ssid || "", "b"]];
-      if (hs.password) parts.push([", password ", ""], [hs.password, "b"]);
-      parts.push([", then open ", ""], ["http://" + hs.address, "b"]);
-      parts.push([s.relay ? " in the browser. Internet is shared too." : " in the browser.", ""]);
-      parts.forEach(function (p) {
-        var n = document.createElement(p[1] || "span"); n.textContent = p[0]; info.appendChild(n);
-      });
-      info.className = "info show";
-    } else {
-      info.className = "info";
-    }
+    renderQR();
   }
 
   function refresh() {
@@ -281,7 +441,26 @@
       else $("net").textContent = (s && s.error) ? "Controls unavailable: " + s.error : "Controls unavailable";
     }).catch(function () { $("net").textContent = "Controls unavailable"; });
   }
-  refresh(); setInterval(function () { if (!Object.keys(busy).length) refresh(); }, 5000);
+  setInterval(function () { if (!Object.keys(busy).length) refresh(); }, 5000);
+
+  Array.prototype.forEach.call(document.querySelectorAll(".seg"), function (el) {
+    el.addEventListener("click", function () {
+      var m = el.dataset.mode;
+      if (busy[MODE_BUSY] || (last && last.mode === m)) return;
+      busy[MODE_BUSY] = m;
+      Array.prototype.forEach.call(document.querySelectorAll(".seg"), function (x) { x.classList.add("busy"); });
+      el.querySelector("small").textContent = m === "off" ? "Turning off…" : "Switching…";
+      api("/api/set", { item: "mode", value: m }).then(function (r) {
+        if (!r.ok) toast(r.error || "That didn't work.", true);
+        else if (r.note) toast(r.note);
+      }).catch(function () { toast("Couldn't reach the deck controls.", true); })
+        .then(function () {
+          delete busy[MODE_BUSY];
+          Array.prototype.forEach.call(document.querySelectorAll(".seg"), function (x) { x.classList.remove("busy"); });
+          return refresh();
+        });
+    });
+  });
 
   Array.prototype.forEach.call(document.querySelectorAll(".toggle"), function (el) {
     el.addEventListener("click", function () {
@@ -298,6 +477,16 @@
         .then(function () { delete busy[item]; el.classList.remove("busy"); return refresh(); });
     });
   });
+
+  var dlg2 = $("qrdlg");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-qr]"), function (el) {
+    el.addEventListener("click", function () { qrStep = el.dataset.qr; renderQR(); });
+  });
+  $("qr-open").addEventListener("click", function () { qrStep = "wifi"; dlg2.showModal(); renderQR(); });
+  $("qr-next").addEventListener("click", function () { qrStep = "wiki"; renderQR(); });
+  $("qr-done").addEventListener("click", function () { dlg2.close(); });
+  dlg2.addEventListener("close", function () { qrStep = "wifi"; renderQR(); });
+  refresh();
 
   // ---- apps ----
   Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (el) {

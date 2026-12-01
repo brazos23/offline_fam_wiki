@@ -7,6 +7,7 @@ through a narrow sudo rule). Everything here uses NetworkManager (nmcli) and
 rfkill, which Raspberry Pi OS Bookworm and newer ship with.
 
     deck-ctl status                      JSON with the state of everything
+    deck-ctl mode off|wifi|hotspot|relay  network mode (only one at a time)
     deck-ctl wifi|hotspot|relay|bluetooth|vpn on|off
     deck-ctl boot                        run at startup: radios off (deck mode)
     deck-ctl poweroff|reboot
@@ -159,12 +160,15 @@ def status():
         out = nm("-t", "-f", "NAME", "connection", "show", "--active").stdout
         vpn_on = any(r[0] == vpn for r in terse(out))
     eth = any(d["type"] == "ethernet" and d["state"].startswith("connected") for d in devices())
+    relay = bool(hs_on and c and c[0] != builtin)
+    mode = "relay" if relay else "hotspot" if hs_on else "wifi" if c else "off"
     return {
+        "mode": mode,
         "wifi": {"on": bool(c), "network": c[1] if c else None,
                  "device": None if not c else ("USB adapter" if c[0] != builtin else "built-in")},
         "hotspot": hs,
         "usb_adapter": bool(usb),
-        "relay": bool(hs_on and c and c[0] != builtin),
+        "relay": relay,
         "bluetooth": {"on": bluetooth_on()},
         "vpn": {"configured": bool(vpn), "name": vpn, "on": vpn_on},
         "ethernet": eth,
@@ -281,6 +285,22 @@ def relay_off():
     wifi_off()
 
 
+def set_mode(mode):
+    """Network mode: exactly one of off / wifi / hotspot / relay."""
+    if mode == "off":
+        relay_off()
+        return None
+    if mode == "wifi":
+        hotspot_off()
+        return wifi_on()
+    if mode == "hotspot":
+        wifi_off()
+        return hotspot_on()
+    if mode == "relay":
+        return relay_on()
+    raise Fail("Unknown network mode.")
+
+
 def bluetooth(on):
     r = run("rfkill", "unblock" if on else "block", "bluetooth")
     if r.returncode != 0:
@@ -325,6 +345,8 @@ ACTIONS = {
     ("relay", "on"): relay_on, ("relay", "off"): relay_off,
     ("bluetooth", "on"): lambda: bluetooth(True), ("bluetooth", "off"): lambda: bluetooth(False),
     ("vpn", "on"): lambda: vpn(True), ("vpn", "off"): lambda: vpn(False),
+    ("mode", "off"): lambda: set_mode("off"), ("mode", "wifi"): lambda: set_mode("wifi"),
+    ("mode", "hotspot"): lambda: set_mode("hotspot"), ("mode", "relay"): lambda: set_mode("relay"),
 }
 
 

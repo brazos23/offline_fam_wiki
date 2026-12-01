@@ -164,15 +164,19 @@ Useful options:
 | **Desktop** | The full Raspberry Pi desktop. The **Deck Home** icon there brings the home screen back |
 | **Power** | Shut down or restart safely |
 
-**Connections** (all start off to save battery; tap to switch on or off):
+**Connections** (all start off to save battery):
 
-| Switch | What it does |
+The **Network** selector has four choices, and exactly one is always picked:
+
+| Choice | What it does |
 |---|---|
-| **Wi-Fi** | Joins a saved Wi-Fi network (to join a new one, use the Wi-Fi menu on the Desktop once) |
-| **Phone hotspot** | Phones and tablets can use the library. The screen shows the network name, password and address to type |
-| **Internet relay** | Hotspot **and** Wi-Fi at the same time, so phones also get internet. Needs the USB Wi-Fi adapter plugged in |
-| **Bluetooth** | For Bluetooth keyboards, speakers and so on |
-| **VPN** | Shows "Not set up" until you add a VPN (see step 7) |
+| **Off** | No Wi-Fi at all (saves the most battery) |
+| **Wi-Fi** | Internet for the deck: joins a saved Wi-Fi network. To join a new one, use the Wi-Fi menu on the Desktop once |
+| **Phone hotspot** | Phones connect to the deck and use the library |
+| **Internet relay** | Phones connect to the deck **and** get internet through it. Needs the USB Wi-Fi adapter plugged in |
+
+Beside it, **Bluetooth** (keyboards, speakers) and **VPN** are ordinary on/off switches.
+VPN shows "Not set up" until you add one (see step 7).
 
 **Using the library:**
 - **Search:** type in the big box, for example `purify water`, `broken arm splint`
@@ -180,8 +184,14 @@ Useful options:
   in with Wikipedia.
 - **Go back:** the 🏠 button at the top of a page returns to the library's front page.
   **← Deck home** at its top-left returns to the home screen.
-- **On a phone:** switch on **Phone hotspot**, then follow the line that appears on the
-  screen: join the Wi-Fi, then open **http://10.42.0.1**.
+- **On a phone:** pick **Phone hotspot**. A QR code appears; it shows one code at a
+  time so phones don't scan the wrong one:
+  1. **1 · Join Wi-Fi:** scan it to join the deck's Wi-Fi without typing the password.
+  2. **2 · Open wiki:** switch to the second code and scan it to open the library.
+
+  To type the address instead, use **http://wiki.lan**, or **http://10.42.0.1** if
+  that doesn't work (some Android phones skip the deck's names). On the 7" screen, tap
+  **Show QR codes** to see the codes full size.
 
 **Turn it off:** **Power → Shut down**, and wait for the green light to stop before
 unplugging. Pulling the power while it's on can damage the SD card.

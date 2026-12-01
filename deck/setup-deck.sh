@@ -163,6 +163,10 @@ if command -v nmcli >/dev/null; then
       wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$HOTSPOT_PASS" \
       connection.autoconnect-priority 100 >/dev/null
   fi
+  # Phones on the hotspot can type http://wiki.lan (the hotspot's own DNS answers it).
+  # The QR codes use the IP address, since some Android phones skip the hotspot's DNS.
+  mkdir -p /etc/NetworkManager/dnsmasq-shared.d
+  echo "address=/wiki.lan/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/deck-wiki.conf
 else
   echo "    NetworkManager not found (needs Raspberry Pi OS Bookworm or newer): no hotspot or Wi-Fi controls."
 fi
@@ -203,6 +207,8 @@ systemctl enable deck-boot.service >/dev/null
 # ----------------------------------------------------------- home screen --
 if [ "$KIOSK" = 1 ]; then
   echo "==> Deck home screen"
+  # Makes the QR codes phones scan to join the hotspot (optional: text is shown without it).
+  apt-get install -y -qq python3-qrcode >/dev/null || echo "    (couldn't install python3-qrcode: no QR codes, text only)"
   mkdir -p /opt/deck
   install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" /opt/deck/
   install -m 755 "$HERE/launcher/deck-home" /usr/local/bin/deck-home
@@ -257,7 +263,7 @@ echo "  On this Pi:          $URL"
 echo "  From other devices:  http://$HOST.local$( [ "$PORT" = 80 ] || echo ":$PORT")"
 if [ -n "$HOTSPOT_SSID" ]; then
   echo "  Phone hotspot:       \"$HOTSPOT_SSID\", password: $HOTSPOT_PASS $HOTSPOT_NOTE"
-  echo "                       phones open http://10.42.0.1"
+  echo "                       phones open http://wiki.lan (or http://10.42.0.1)"
 fi
 if [ "$KIOSK" = 1 ]; then
   echo
