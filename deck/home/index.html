@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Offline Library</title>
+<title>Offline Family Wiki</title>
 <!--
   Home page for the cyberdeck. kiwix-serve shows this instead of its default
   page (the --customIndex option). It lists every ZIM in the library by
@@ -11,9 +11,11 @@
   Edit LIBRARY_NAME and PINNED below to taste.
 -->
 <style>
-  :root { --bg:#f6f4ee; --fg:#1d1d1b; --muted:#5f5e58; --accent:#2f6f4e; --card:#fff; --line:#dedbd2; }
+  :root { --bg:#f3ead7; --fg:#1d1d1b; --muted:#5a5850; --accent:#4c663b; --on-accent:#fff; --card:#fff; --line:#ddd3bf;
+          --fire:#5a3c22; --fire-opacity:0.15; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#141512; --fg:#ecebe6; --muted:#a8a79f; --accent:#7cc39b; --card:#20211d; --line:#383933; }
+    :root { --bg:#141512; --fg:#ecebe6; --muted:#a8a79f; --accent:#9cc285; --on-accent:#141512; --card:#20211d; --line:#383933;
+            --fire:#e8d9b8; --fire-opacity:0.07; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg);
@@ -23,10 +25,10 @@
   .sub { text-align:center; color:var(--muted); margin:0 0 1.6rem; }
   form { display:flex; gap:.6rem; max-width: 44rem; margin: 0 auto 2.4rem; }
   input[type=search] { flex:1; font-size:1.4rem; padding:.8rem 1.1rem; border-radius:14px;
-         border:2px solid var(--line); background:var(--card); color:var(--fg); min-width:0; }
+         border:2px solid var(--accent); background:var(--card); color:var(--fg); min-width:0; }
   input[type=search]:focus { outline:none; border-color:var(--accent); }
   button { font-size:1.2rem; padding:.8rem 1.4rem; border-radius:14px; border:0;
-           background:var(--accent); color:var(--bg); font-weight:600; cursor:pointer; }
+           background:var(--accent); color:var(--on-accent); font-weight:600; cursor:pointer; }
   h2 { font-size:1.1rem; color:var(--muted); font-weight:600; margin: 0 0 .8rem; }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .9rem; }
   a.tile { display:flex; gap:.9rem; align-items:flex-start; padding:1rem; border-radius:14px;
@@ -48,11 +50,42 @@
   .bar { display:flex; justify-content:space-between; align-items:center; margin: 0 0 1rem; color:var(--muted); }
   .linkbtn { background:none; color:var(--accent); border:2px solid var(--accent); font-size:1rem; padding:.5rem 1rem; }
   .hidden { display:none !important; }
+  /* Ghosted campfire on the left, behind everything. Change --fire-opacity above
+     to make it stronger or fainter (0 hides it). */
+  .campfire { position:fixed; left:-12vh; bottom:-4vh; height:128vh; width:auto; z-index:-1;
+              color:var(--fire); opacity:var(--fire-opacity); pointer-events:none; }
+  @media (max-width: 40rem) { .campfire { height:85vh; left:-24vh; bottom:-3vh; } }
 </style>
 </head>
 <body>
+<svg class="campfire" viewBox="0 0 640 720" aria-hidden="true" focusable="false">
+  <defs>
+    <mask id="fire-core">
+      <rect width="640" height="720" fill="#fff"/>
+      <path d="M322 300 C312 350 272 380 270 440 C268 500 296 540 322 548 C350 540 376 502 372 446 C369 404 344 384 340 350 C334 372 326 384 318 396 C322 360 326 330 322 300 Z" fill="#000" fill-opacity="0.55"/>
+    </mask>
+    <mask id="fire-gap">
+      <rect width="640" height="720" fill="#fff"/>
+      <path d="M118 600 L512 520 C530 516 546 528 548 544 C550 560 540 574 522 578 L130 658 C112 662 96 650 94 634 C92 618 102 604 118 600 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g transform="translate(0 52)" fill="currentColor">
+    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-opacity="0.35">
+      <path d="M318 120 C290 90 340 60 312 28" stroke-width="12"/>
+      <path d="M352 150 C380 112 340 82 372 40" stroke-width="9"/>
+      <path d="M286 160 C262 130 292 108 270 76" stroke-width="7"/>
+    </g>
+    <g mask="url(#fire-core)">
+      <path d="M322 150 C304 220 250 250 246 320 C244 360 258 380 250 410 C236 390 224 370 226 340 C196 380 186 430 196 480 C208 538 262 572 322 576 C384 572 438 538 448 476 C456 428 440 388 416 356 C418 384 408 404 394 414 C398 380 392 350 378 322 C366 296 360 270 364 240 C346 258 338 284 336 310 C326 270 328 210 322 150 Z"/>
+      <path d="M204 430 C180 410 178 380 188 356 C196 392 214 404 230 420 Z"/>
+      <path d="M446 420 C470 396 470 362 458 340 C452 376 436 392 420 408 Z"/>
+    </g>
+    <path mask="url(#fire-gap)" d="M522 600 L128 520 C110 516 94 528 92 544 C90 560 100 574 118 578 L510 658 C528 662 544 650 546 634 C548 618 538 604 522 600 Z"/>
+    <path d="M118 600 L512 520 C530 516 546 528 548 544 C550 560 540 574 522 578 L130 658 C112 662 96 650 94 634 C92 618 102 604 118 600 Z"/>
+  </g>
+</svg>
 <main>
-  <h1 id="name">Offline Library</h1>
+  <h1 id="name">Offline Family Wiki</h1>
   <p class="sub">Works without internet. Type what you want to know.</p>
 
   <form action="/search" method="get" role="search" id="searchform">
@@ -78,7 +111,7 @@
 
 <script>
   // ---- Settings you can change -------------------------------------------
-  var LIBRARY_NAME = "Offline Library";
+  var LIBRARY_NAME = "Offline Family Wiki";
   // Collections whose name starts with one of these are shown first, in this order.
   var PINNED = ["family_library", "zimgit-post-disaster", "zimgit", "mdwiki", "wikipedia_en_medicine",
                 "wikipedia_en_simple", "wikipedia_en_all", "wikivoyage", "ifixit", "appropedia"];
