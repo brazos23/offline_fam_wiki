@@ -1,7 +1,7 @@
 # Builds a ready-to-burn Raspberry Pi OS image with the deck built in.
 #
 #  * On GitHub: Releases -> "Draft a new release" -> new tag (v1, v2 ...) -> Publish.
-#    (Pushing a tag like v1 works too, or "Run workflow" on the Actions tab.)
+#    (Or press "Run workflow" on the Actions tab for a test build without a release.)
 #  * About 1-2 hours later the image is attached to that Release, and to the
 #    workflow run as an artifact (kept 7 days).
 #  * Burn it with Raspberry Pi Imager ("Use custom"), set Wi-Fi and a username in
@@ -15,8 +15,6 @@ on:
   workflow_dispatch:
   release:
     types: [published]
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write
