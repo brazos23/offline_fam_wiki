@@ -212,6 +212,9 @@ if [ "$KIOSK" = 1 ]; then
   mkdir -p /opt/deck
   install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" /opt/deck/
   install -m 755 "$HERE/launcher/deck-home" /usr/local/bin/deck-home
+  # The home screen's Update button (newest deck software + collections).
+  install -m 755 "$HERE/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-setup
+  install -d -m 755 /var/lib/cyberdeck
 
   # The home screen may run deck-ctl (and only deck-ctl) as root without a password.
   SUDOERS=$(mktemp)

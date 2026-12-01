@@ -10,6 +10,7 @@ rfkill, which Raspberry Pi OS Bookworm and newer ship with.
     deck-ctl mode off|wifi|hotspot|relay  network mode (only one at a time)
     deck-ctl wifi|hotspot|relay|bluetooth|vpn on|off
     deck-ctl boot                        run at startup: radios off (deck mode)
+    deck-ctl update                      start an update (software + collections)
     deck-ctl poweroff|reboot
 
 Radios:
@@ -43,6 +44,8 @@ def read_conf():
 
 CONF = read_conf()
 HOTSPOT = CONF.get("HOTSPOT_CON", "deck-hotspot")
+PENDING = "/var/lib/cyberdeck/firstboot-pending"
+SETUP = "/usr/local/sbin/cyberdeck-setup"
 
 
 class Fail(Exception):
@@ -301,6 +304,22 @@ def set_mode(mode):
     raise Fail("Unknown network mode.")
 
 
+def start_update():
+    """Start cyberdeck-setup update in the background; the home screen shows its progress."""
+    if os.path.exists(PENDING):
+        raise Fail("First-time setup is still running. Its progress is on the home screen.")
+    if not os.path.exists(SETUP):
+        raise Fail("Updates aren't installed on this deck. Run the setup script again.")
+    if run("systemctl", "is-active", "--quiet", "cyberdeck-update").returncode == 0:
+        raise Fail("An update is already running.")
+    if not run("ip", "route", "show", "default").stdout.strip():
+        raise Fail("Connect to the internet first (Network → Wi-Fi, or Ethernet), then tap Update.")
+    r = run("systemd-run", "--unit=cyberdeck-update", "--collect", "--quiet", SETUP, "update")
+    if r.returncode != 0:
+        raise Fail("Couldn't start the update: " + (r.stderr.strip() or r.stdout.strip())[:200])
+    return "Updating… you can keep using the deck."
+
+
 def bluetooth(on):
     r = run("rfkill", "unblock" if on else "block", "bluetooth")
     if r.returncode != 0:
@@ -324,6 +343,8 @@ def vpn(on):
 def boot():
     """At startup: everything off, unless this is a pocket library (always-on hotspot)."""
     mode = CONF.get("MODE", "deck")
+    if os.path.exists(PENDING):
+        return  # first-time setup still needs the internet; it switches radios off when done
     if CONF.get("KEEP_BLUETOOTH", "no") != "yes":
         run("rfkill", "block", "bluetooth")
     if mode != "deck":
@@ -357,6 +378,9 @@ def main(argv):
             return 0
         if argv == ["boot"]:
             boot()
+            return 0
+        if argv == ["update"]:
+            print(json.dumps({"ok": True, "note": start_update()}))
             return 0
         if argv in (["poweroff"], ["reboot"]):
             subprocess.Popen(["systemctl", argv[0]])

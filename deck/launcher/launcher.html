@@ -131,6 +131,41 @@
   #qrdlg .qr { width: min(240px, 50vh); height: min(240px, 50vh); margin: 0 auto .5rem; }
   #qrdlg .qrtext { align-items:center; margin-bottom: 1rem; }
 
+  /* Update button (header) */
+  .upd { margin-top:.5rem; padding:.45rem .9rem; border-radius:10px; border:2px solid var(--accent);
+         background:var(--card); color:var(--accent); font-weight:600; font-size:.85rem; }
+  .upd:disabled { opacity:.5; }
+
+  /* First-time setup screen and the progress banner */
+  .setup { position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center;
+           background: rgba(243,234,215,.96); padding: 4vh 6vw; }
+  .setup.show { display:flex; }
+  .setup .box { width: min(44rem, 100%); background:var(--card); border:2px solid var(--line); border-radius:20px;
+                padding: 3.5vh 3vw; display:flex; flex-direction:column; gap: 1.6vh; }
+  .setup h1 { margin:0; font-size: clamp(1.4rem, 4.5vh, 2rem); }
+  .steps { list-style:none; margin:0; padding:0; display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap:6px; }
+  .steps li { font-size:.8rem; color:var(--muted); padding-top:8px; border-top:5px solid var(--line); line-height:1.2; }
+  .steps li.done { border-color: var(--accent); color: var(--fg); }
+  .steps li.now { border-color: var(--accent); color: var(--accent); font-weight:700; }
+  .steps li.err { border-color: var(--warn); color: var(--warn); font-weight:700; }
+  .setup .step { font-size: 1.2rem; font-weight:700; }
+  .setup .detail { color:var(--muted); line-height:1.4; }
+  .bar { height: 14px; border-radius:7px; background:#efe6d3; overflow:hidden; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition: width .5s; }
+  .dl { display:none; flex-direction:column; gap:.6vh; }
+  .dl.show { display:flex; }
+  .dl small { color:var(--muted); }
+  .setup .row { justify-content:flex-end; }
+  .banner { position:fixed; top:1.2vh; left:50%; transform:translateX(-50%); z-index:15; display:none;
+            align-items:center; gap:.7rem; max-width: 92vw; padding:.45rem .5rem .45rem 1rem; border-radius:999px;
+            background:var(--card); border:2px solid var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.12);
+            font-size:.85rem; }
+  .banner.show { display:flex; }
+  .banner .mini { width: 7rem; height:8px; border-radius:4px; background:#efe6d3; overflow:hidden; flex:none; }
+  .banner .mini > div { height:100%; width:0; background:var(--accent); }
+  .banner button { border:0; background:var(--accent); color:var(--on-accent); border-radius:999px;
+                   padding:.35rem .8rem; font-weight:600; font-size:.8rem; }
+
   .toast { position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); max-width: 90vw;
            background:#2b2a26; color:#fff; padding:.8rem 1.2rem; border-radius:12px; font-size:.95rem;
            opacity:0; transition: opacity .2s; pointer-events:none; }
@@ -190,6 +225,7 @@
     <div class="name">
       <b id="deckname">Offline Family Wiki</b>
       <div class="net" id="net">Checking connections…</div>
+      <button class="upd" id="update" type="button" title="Newest deck software and collections (needs internet)">Update</button>
     </div>
   </header>
 
@@ -292,6 +328,28 @@
     <button class="btn primary" id="qr-done" type="button">Done</button>
   </div>
 </dialog>
+
+<div class="setup" id="setup" role="dialog" aria-modal="true" aria-labelledby="setup-h">
+  <div class="box">
+    <h1 id="setup-h">Setting up your deck</h1>
+    <ol class="steps" id="steps">
+      <li>Internet</li><li>Deck software</li><li>Installing</li><li>Collections</li><li>Ready</li>
+    </ol>
+    <div class="step" id="setup-step">Starting…</div>
+    <div class="detail" id="setup-detail"></div>
+    <div class="dl" id="setup-dl">
+      <div class="bar"><div id="setup-bar"></div></div>
+      <small id="setup-dltext"></small>
+    </div>
+    <div class="row"><button class="btn" id="setup-hide" type="button">Use the deck while this finishes</button></div>
+  </div>
+</div>
+
+<div class="banner" id="banner" role="status">
+  <span id="banner-text"></span>
+  <span class="mini" id="banner-mini"><div id="banner-bar"></div></span>
+  <button type="button" id="banner-open">Details</button>
+</div>
 
 <div class="toast" id="toast" role="alert"></div>
 
@@ -487,6 +545,84 @@
   $("qr-done").addEventListener("click", function () { dlg2.close(); });
   dlg2.addEventListener("close", function () { qrStep = "wifi"; renderQR(); });
   refresh();
+
+  // ---- first-time setup and updates ----
+  var STEP_INDEX = { "Waiting for internet": 0, "No internet": 0, "Getting the latest deck software": 1,
+                     "Installing": 2, "Setup didn't finish": 2, "Downloading collections": 3,
+                     "Downloading newer collections": 3, "Some downloads didn't finish": 3, "Ready": 4, "Up to date": 4 };
+  var NICE = { "zimgit-post-disaster_en": "Survival guides", "mdwiki_en_all_maxi": "Medical encyclopedia",
+               "wikipedia_en_simple_all_maxi": "Simple English Wikipedia", "wikipedia_en_all_nopic": "Wikipedia",
+               "wikipedia_en_all_maxi": "Wikipedia (with pictures)" };
+  var setupHidden = false, lastSetupState = null;
+
+  function niceFile(f) {
+    var name = (f || "").replace(/_\d{4}-\d{2}\.zim$/, "");
+    return NICE[name] || name.replace(/_/g, " ");
+  }
+
+  function renderSetup(info) {
+    var st = info.status, dl = info.download;
+    var running = st && st.state === "running";
+    var active = info.firstboot || (running && st.kind === "update");
+
+    // Update finished or failed: say so once.
+    if (st && lastSetupState === "running" && st.state !== "running" && st.kind === "update") {
+      toast(st.step + ". " + st.detail, st.state === "error");
+    }
+    lastSetupState = st ? st.state : null;
+    $("update").disabled = !!active;
+
+    if (!active) {
+      $("setup").classList.remove("show");
+      $("banner").classList.remove("show");
+      return;
+    }
+
+    var idx = st ? (STEP_INDEX[st.step] !== undefined ? STEP_INDEX[st.step] : 0) : 0;
+    var lis = $("steps").children;
+    for (var i = 0; i < lis.length; i++) {
+      lis[i].className = i < idx ? "done" : i === idx ? (st && st.state === "error" ? "err" : "now") : "";
+    }
+    $("setup-h").textContent = info.firstboot ? "Setting up your deck" : "Updating your deck";
+    $("setup-step").textContent = st ? st.step : "Starting…";
+    $("setup-detail").textContent = st ? st.detail : "";
+
+    var pct = 0, dlText = "";
+    var downloading = dl && dl.state === "downloading" && idx === 3 && running;
+    if (downloading) {
+      pct = dl.total ? Math.min(100, dl.done / dl.total * 100) : 0;
+      dlText = niceFile(dl.file) + " · " + (dl.done / 1e9).toFixed(1) + " of " + (dl.total / 1e9).toFixed(1) +
+               " GB" + (dl.speed ? " · " + dl.speed.toFixed(1) + " MB/s" : "");
+    }
+    $("setup-dl").classList.toggle("show", !!downloading);
+    $("setup-bar").style.width = pct.toFixed(1) + "%";
+    $("setup-dltext").textContent = dlText;
+    // The deck is usable once it's installed (collections appear as they finish).
+    $("setup-hide").style.display = idx >= 3 || !info.firstboot ? "" : "none";
+
+    var showFull = info.firstboot && !setupHidden;
+    $("setup").classList.toggle("show", !!showFull);
+    $("banner").classList.toggle("show", !showFull);
+    $("banner-text").textContent = (info.firstboot ? "Setting up: " : "Updating: ") +
+      (downloading ? niceFile(dl.file) + " " + Math.round(pct) + "%" : (st ? st.step : "starting"));
+    $("banner-mini").style.display = downloading ? "" : "none";
+    $("banner-bar").style.width = pct.toFixed(1) + "%";
+  }
+
+  function refreshSetup() {
+    return api("/api/setup").then(renderSetup).catch(function () {});
+  }
+  refreshSetup(); setInterval(refreshSetup, 3000);
+
+  $("setup-hide").addEventListener("click", function () { setupHidden = true; refreshSetup(); });
+  $("banner-open").addEventListener("click", function () { setupHidden = false; $("setup").classList.add("show"); refreshSetup(); });
+  $("update").addEventListener("click", function () {
+    $("update").disabled = true;
+    api("/api/update", {}).then(function (r) {
+      if (!r.ok) { toast(r.error || "Couldn't start the update.", true); $("update").disabled = false; }
+      else { if (r.note) toast(r.note); setupHidden = true; refreshSetup(); }
+    }).catch(function () { toast("Couldn't reach the deck controls.", true); $("update").disabled = false; });
+  });
 
   // ---- apps ----
   Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (el) {

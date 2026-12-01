@@ -25,6 +25,51 @@ What's in this folder:
 
 ---
 
+## Quickest way: the ready-made image
+
+Instead of steps 2–5, you can burn a ready-made image that sets itself up.
+
+1. **Get the image.** Open this repository's **Releases** page on GitHub and download
+   the newest `offline-family-wiki…cyberdeck.img.xz`. If there's no release yet, see
+   "Making a new image" below.
+2. **Burn it with Raspberry Pi Imager:**
+   - **Device:** your Pi model.
+   - **Operating system:** scroll to the bottom and choose **Use custom**, then pick
+     the downloaded file.
+   - **Storage:** a USB stick or SSD for the Pi 3B+ (128 GB or more), or a microSD
+     card for the Pi Zero 2 W.
+   - When asked about **OS customisation**, choose **Edit settings** and set:
+     - a username and password
+     - **your Wi-Fi** name and password, plus the Wi-Fi country
+     - your time zone
+3. **Start the Pi** with the stick plugged in. The Pi 3B+ boots from USB with no card
+   inserted. The home screen shows **Setting up your deck**, which:
+   - waits for internet (Ethernet works too)
+   - gets the newest deck software from GitHub
+   - installs everything
+   - downloads the starter collections
+
+   Installing takes a few minutes. The downloads take hours, mostly Wikipedia. Tap
+   **Use the deck while this finishes** to use the library meanwhile; collections
+   appear as they finish. If the Pi is switched off during a download, it continues
+   where it stopped at the next start.
+4. **When it says Ready,** the deck switches Wi-Fi off to save battery, like every
+   normal start. Then add your own PDFs and EPUBs (step 5).
+
+**Keeping it current:** when the deck is online (Network → Wi-Fi, or Ethernet), tap
+**Update** on the home screen. It gets the newest deck software and newer versions of
+the collections you have, and removes the old ones once the new ones are in. A banner
+shows progress, and you can keep using the deck.
+
+**Making a new image:** the image is built on GitHub from this repository by the
+workflow in `.github/workflows/build-image.yml`. It takes about 1–2 hours.
+- Push a tag such as `v2`, and the image is attached to a new Release.
+- Or open **Actions → Build deck image → Run workflow**, and the image is attached to
+  that run for 7 days.
+
+The image is 64-bit Raspberry Pi OS with desktop, and works on the Pi 3B+, Pi Zero 2 W,
+Pi 4 and Pi 5.
+
 ## 1. What you need
 
 - **Pi 3:** a 256 GB microSD card (A2 rated, from a good brand). 128 GB works if you

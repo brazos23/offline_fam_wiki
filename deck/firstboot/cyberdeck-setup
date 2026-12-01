@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# cyberdeck-setup - set up or update the deck from the internet.
+#
+#   cyberdeck-setup firstboot   run once by the ready-made image's first start:
+#                               waits for internet, gets the latest deck software,
+#                               installs it, downloads the starter collections
+#   cyberdeck-setup update      run from the home screen's Update button:
+#                               newest deck software + newer versions of the
+#                               collections already on the deck
+#
+# Progress goes to /var/lib/cyberdeck/status.json (and download.json), which the
+# home screen shows. Full log: /var/lib/cyberdeck/<firstboot|update>.log
+set -u
+
+KIND="${1:-update}"
+STATE=/var/lib/cyberdeck
+REPO_URL="https://github.com/brazos23/cyberdeck.git"
+SRC=/opt/cyberdeck
+ZIMS=/srv/library/zims
+LOG="$STATE/$KIND.log"
+mkdir -p "$STATE"
+chmod 755 "$STATE"
+exec >>"$LOG" 2>&1
+echo "=== $(date) cyberdeck-setup $KIND"
+
+status() {  # step detail [running|done|error]
+  python3 -I -c '
+import json, sys, time
+path, kind, step, detail, state = sys.argv[1:6]
+json.dump({"kind": kind, "step": step, "detail": detail, "state": state, "time": int(time.time())},
+          open(path + ".tmp", "w"))
+' "$STATE/status.json" "$KIND" "$1" "${2:-}" "${3:-running}" && mv -f "$STATE/status.json.tmp" "$STATE/status.json"
+  chmod 644 "$STATE/status.json" 2>/dev/null || true
+  echo "--- [$KIND] $1 ${2:-}"
+}
+
+online() { curl -sfI --max-time 10 https://github.com >/dev/null; }
+
+# ---- 1. internet ---------------------------------------------------------
+if [ "$KIND" = firstboot ]; then
+  status "Waiting for internet" "Plug in Ethernet, or check the Wi-Fi name and password you set in Raspberry Pi Imager."
+  until online; do sleep 10; done
+else
+  if ! online; then
+    status "No internet" "Connect to the internet (Network → Wi-Fi, or Ethernet), then try Update again." error
+    exit 1
+  fi
+fi
+
+# ---- 2. newest deck software ---------------------------------------------
+status "Getting the latest deck software" "From GitHub"
+command -v git >/dev/null || apt-get install -y -qq git
+if [ -d "$SRC/.git" ]; then
+  git -C "$SRC" fetch --depth 1 origin main && git -C "$SRC" reset --hard origin/main \
+    || echo "(couldn't update; using the copy already on the deck)"
+else
+  rm -rf "$SRC.new"
+  if git clone --depth 1 "$REPO_URL" "$SRC.new"; then
+    rm -rf "$SRC.old"; [ -d "$SRC" ] && mv "$SRC" "$SRC.old"
+    mv "$SRC.new" "$SRC"; rm -rf "$SRC.old"
+  else
+    echo "(couldn't download; using the copy built into the image)"
+  fi
+fi
+
+# ---- 3. install ----------------------------------------------------------
+status "Installing" "Library server, home screen, radio controls. This takes a few minutes."
+COUNTRY=$(raspi-config nonint get_wifi_country 2>/dev/null || true)
+[ -n "$COUNTRY" ] || COUNTRY=US
+if ! bash "$SRC/deck/setup-deck.sh" --kiosk --wifi-country "$COUNTRY"; then
+  status "Setup didn't finish" "See $LOG. It will try again on the next start." error
+  exit 1
+fi
+
+# ---- 4. collections ------------------------------------------------------
+if [ "$KIND" = firstboot ]; then
+  status "Downloading collections" "Survival guides, medical encyclopedia, Wikipedia. Wikipedia is large, so this can take hours. The library already works for anything finished."
+  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" get starter -o "$ZIMS"
+else
+  status "Downloading newer collections" "Only collections that have a newer version are downloaded."
+  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" update -o "$ZIMS"
+fi
+DL=$?
+chmod 644 "$STATE/download.json" 2>/dev/null || true
+chown -R "$(getent passwd 1000 | cut -d: -f1)": "$ZIMS" 2>/dev/null || true
+
+if [ $DL -ne 0 ]; then
+  status "Some downloads didn't finish" "They'll continue from where they stopped next time$( [ "$KIND" = firstboot ] && echo ' the deck starts' || echo ' you tap Update')." error
+  exit 1
+fi
+
+# ---- 5. done -------------------------------------------------------------
+if [ "$KIND" = firstboot ]; then
+  rm -f "$STATE/firstboot-pending"
+  touch "$STATE/setup-done"
+  status "Ready" "Setup is finished. Wi-Fi is now switched off to save battery; turn it on from Network when you need it." done
+  sleep 20
+  /usr/local/sbin/deck-ctl boot   # radios off, the same as every normal start
+else
+  status "Up to date" "The deck software and collections are the newest versions." done
+fi
+exit 0

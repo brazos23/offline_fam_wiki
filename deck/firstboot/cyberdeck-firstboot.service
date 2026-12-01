@@ -1,0 +1,15 @@
+[Unit]
+Description=Cyberdeck first-time setup (downloads software and collections)
+After=network-online.target NetworkManager.service
+Wants=network-online.target
+# Only on a freshly written image; removed when setup has finished.
+ConditionPathExists=/var/lib/cyberdeck/firstboot-pending
+
+[Service]
+# "simple" so the desktop and home screen start while this runs (it can take hours).
+Type=simple
+ExecStart=/usr/local/sbin/cyberdeck-setup firstboot
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

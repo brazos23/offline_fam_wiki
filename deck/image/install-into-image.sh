@@ -1,0 +1,45 @@
+#!/bin/bash -e
+# install-into-image.sh - runs INSIDE the Raspberry Pi OS image while it is being
+# built (pi-gen). It puts the deck in place and arranges for the real setup to run
+# on the first start, because that needs the running system and the internet
+# (NetworkManager, the hotspot, and the collections to download).
+SRC=/opt/cyberdeck
+
+install -m 755 "$SRC/deck/launcher/deck-ctl" /usr/local/sbin/deck-ctl
+install -m 755 "$SRC/deck/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-setup
+install -d /opt/deck
+install -m 644 "$SRC/deck/launcher/deck-launcher.py" "$SRC/deck/launcher/launcher.html" /opt/deck/
+install -m 755 "$SRC/deck/launcher/deck-home" /usr/local/bin/deck-home
+
+# First start: set up from the internet (see deck/firstboot/cyberdeck-setup).
+install -m 644 "$SRC/deck/firstboot/cyberdeck-firstboot.service" /etc/systemd/system/
+systemctl enable cyberdeck-firstboot.service
+install -d -m 755 /var/lib/cyberdeck
+touch /var/lib/cyberdeck/firstboot-pending
+
+# Open the home screen at login, for whichever user Raspberry Pi Imager creates.
+# It shows the setup progress until setup has finished.
+cat > /etc/xdg/autostart/deck-home.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Deck Home
+Exec=/usr/local/bin/deck-home
+X-GNOME-Autostart-enabled=true
+EOF
+
+# The deck's look from the very first start.
+install -D -m 644 "$SRC/deck/theme/wallpaper.png" /usr/share/deck/wallpaper.png
+for d in /etc/chromium/policies/managed /etc/chromium-browser/policies/managed; do
+  install -D -m 644 "$SRC/deck/theme/chromium-policy.json" "$d/deck-theme.json"
+done
+for f in /etc/xdg/pcmanfm/*/desktop-items-*.conf; do
+  [ -e "$f" ] || continue
+  sed -i -e 's|^wallpaper=.*|wallpaper=/usr/share/deck/wallpaper.png|' \
+         -e 's|^wallpaper_mode=.*|wallpaper_mode=crop|' \
+         -e 's|^desktop_bg=.*|desktop_bg=#f3ead7|' \
+         -e 's|^desktop_fg=.*|desktop_fg=#1d1d1b|' \
+         -e 's|^desktop_shadow=.*|desktop_shadow=#f3ead7|' "$f"
+done
+
+# Library folder ready for the downloads.
+install -d -m 755 /srv/library/zims

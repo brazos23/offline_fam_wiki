@@ -10,12 +10,16 @@ the Pi 3 works too, just slower). No extra packages needed.
     python3 get_zims.py search survival          # search the whole Kiwix catalog
     python3 get_zims.py get zimgit-post-disaster_en mdwiki_en_all_maxi -o /media/usb/zims
     python3 get_zims.py get starter -o ./zims    # everything marked "starter" below
+    python3 get_zims.py update -o /srv/library/zims   # newer versions of what you have
 
 Downloads resume where they stopped if interrupted - just run the same command again.
 """
 
 import argparse
+import json
 import os
+import re
+import shutil
 import sys
 import time
 import urllib.parse
@@ -99,7 +103,22 @@ def cmd_search(args):
         print(f"  {gb(e['size'])}  {e['name']}\n            {e['title']} - {e['summary'][:90]}")
 
 
-def download(url, dest):
+PROGRESS = None  # path of a JSON file the deck's home screen reads, if given
+
+
+def report(**info):
+    if not PROGRESS:
+        return
+    tmp = PROGRESS + ".tmp"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(info, f)
+        os.replace(tmp, PROGRESS)
+    except OSError:
+        pass
+
+
+def download(url, dest, label=None):
     part = dest + ".part"
     have = os.path.getsize(part) if os.path.exists(part) else 0
     req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
@@ -122,36 +141,96 @@ def download(url, dest):
                     pct = f"{done / total * 100:5.1f}%" if total else ""
                     print(f"\r    {done / 1e9:7.2f} / {total / 1e9:.2f} GB {pct}  {speed:5.1f} MB/s ",
                           end="", flush=True)
+                    report(state="downloading", file=label or os.path.basename(dest), done=done, total=total,
+                           speed=round(speed, 2))
     os.replace(part, dest)
     print()
 
 
-def cmd_get(args):
-    names = []
-    for n in args.names:
-        if n == "starter":
-            names += [r[0] for r in RECOMMENDED if r[2]]
-        else:
-            names.append(n)
-    os.makedirs(args.output, exist_ok=True)
-    for name in names:
-        e = newest(name)
+NAME_RE = re.compile(r"^(.+)_(\d{4}-\d{2})\.zim$")
+
+
+def installed(folder):
+    """{collection name: [file names]} for the ZIMs already in a folder."""
+    out = {}
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        m = NAME_RE.match(f)
+        if m:
+            out.setdefault(m.group(1), []).append(f)
+    return out
+
+
+def fetch(names, folder, replace_old=False):
+    """Download the newest version of each collection. Returns (got, skipped, failed)."""
+    os.makedirs(folder, exist_ok=True)
+    got, skipped, failed = [], [], []
+    for i, name in enumerate(names, 1):
+        report(state="checking", name=name, index=i, count=len(names))
+        try:
+            e = newest(name)
+        except Exception as ex:
+            print(f"! {name}: catalog unreachable ({ex})")
+            failed.append(name)
+            continue
         if not e:
             print(f"! {name}: not found in the catalog (check the spelling with: search ...)")
+            skipped.append(name)
             continue
         fname = urllib.parse.unquote(e["url"].rsplit("/", 1)[-1])
-        dest = os.path.join(args.output, fname)
+        dest = os.path.join(folder, fname)
+        old = [f for f in installed(folder).get(name, []) if f != fname]
         if os.path.exists(dest):
-            print(f"= {fname} already downloaded")
-            continue
-        old = [f for f in os.listdir(args.output) if f.startswith(name + "_") and f.endswith(".zim")]
-        print(f"> {fname} ({gb(e['size']).strip()})")
-        try:
-            download(e["url"], dest)
-        except KeyboardInterrupt:
-            sys.exit("\nPaused. Run the same command again to continue.")
+            print(f"= {fname} is the newest version")
+        else:
+            part = dest + ".part"
+            need = e["size"] - (os.path.getsize(part) if os.path.exists(part) else 0)
+            free = shutil.disk_usage(folder).free
+            if e["size"] and need + 1e9 > free:
+                print(f"! {fname} needs {need / 1e9:.1f} GB but only {free / 1e9:.1f} GB is free - skipped")
+                skipped.append(name)
+                continue
+            print(f"> {fname} ({gb(e['size']).strip()})")
+            report(state="downloading", file=fname, done=0, total=e["size"], index=i, count=len(names))
+            try:
+                download(e["url"], dest, label=fname)
+            except KeyboardInterrupt:
+                sys.exit("\nPaused. Run the same command again to continue.")
+            except Exception as ex:
+                print(f"\n! {fname}: download stopped ({ex}). Run again to continue where it left off.")
+                failed.append(name)
+                continue
+            got.append(fname)
         for f in old:
-            print(f"  (older version still in the folder: {f} - delete it once the new one works)")
+            if replace_old:
+                os.remove(os.path.join(folder, f))
+                print(f"  removed older version {f}")
+            else:
+                print(f"  (older version still in the folder: {f} - delete it once the new one works)")
+    report(state="done", got=got, skipped=skipped, failed=failed)
+    return got, skipped, failed
+
+
+def expand(names):
+    out = []
+    for n in names:
+        out += [r[0] for r in RECOMMENDED if r[2]] if n == "starter" else [n]
+    return out
+
+
+def cmd_get(args):
+    _, _, failed = fetch(expand(args.names), args.output, replace_old=args.replace_old)
+    sys.exit(1 if failed else 0)
+
+
+def cmd_update(args):
+    """Get newer versions of the collections already in the folder (and remove the old ones)."""
+    names = [n for n in installed(args.output) if not n.startswith("family_library")]
+    if not names:
+        print("No downloaded collections in", args.output)
+        report(state="done", got=[], skipped=[], failed=[])
+        return
+    _, _, failed = fetch(names, args.output, replace_old=True)
+    sys.exit(1 if failed else 0)
 
 
 def main():
@@ -159,9 +238,16 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").set_defaults(fn=cmd_list)
     s = sub.add_parser("search"); s.add_argument("words", nargs="+"); s.set_defaults(fn=cmd_search)
+    ap.add_argument("--progress", help="write download progress as JSON to this file")
     g = sub.add_parser("get"); g.add_argument("names", nargs="+")
-    g.add_argument("-o", "--output", default="zims"); g.set_defaults(fn=cmd_get)
+    g.add_argument("-o", "--output", default="zims")
+    g.add_argument("--replace-old", action="store_true", help="delete older versions after downloading")
+    g.set_defaults(fn=cmd_get)
+    u = sub.add_parser("update", help="get newer versions of the collections already downloaded")
+    u.add_argument("-o", "--output", default="zims"); u.set_defaults(fn=cmd_update)
     args = ap.parse_args()
+    global PROGRESS
+    PROGRESS = args.progress
     args.fn(args)
 
 

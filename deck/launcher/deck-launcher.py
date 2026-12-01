@@ -22,6 +22,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 8088
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 KIOSK_DIR = os.path.expanduser("~/.config/deck-kiosk")
+STATE_DIR = os.environ.get("DECK_STATE", "/var/lib/cyberdeck")
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def setup_info():
+    """First-time setup / update progress, written by cyberdeck-setup."""
+    return {
+        "firstboot": os.path.exists(os.path.join(STATE_DIR, "firstboot-pending")),
+        "status": read_json(os.path.join(STATE_DIR, "status.json")),
+        "download": read_json(os.path.join(STATE_DIR, "download.json")),
+    }
 
 
 def read_conf():
@@ -133,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(os.path.join(HERE, "launcher.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
+        if path == "/api/setup":
+            return self.send(200, setup_info())
         if path == "/api/ping":
             return self.send(200, {"ok": True})
         if path == "/api/qr":
@@ -197,6 +217,9 @@ class Handler(BaseHTTPRequestHandler):
                 close_kiosk()
                 return
             return self.send(400, {"ok": False, "error": "unknown app"})
+
+        if path == "/api/update":
+            return self.send(200, ctl("update", timeout=30))
 
         if path == "/api/power":
             action = body.get("action")

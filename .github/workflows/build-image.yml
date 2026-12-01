@@ -1,0 +1,70 @@
+# Builds a ready-to-burn Raspberry Pi OS image with the deck built in.
+#
+#  * Push a tag like v1, v2 ... (or press "Run workflow" on the Actions tab).
+#  * About 1-2 hours later the image is attached to a Release (for tags) and to
+#    the workflow run (as an artifact, kept 7 days).
+#  * Burn it with Raspberry Pi Imager ("Use custom"), set Wi-Fi and a username in
+#    Imager's settings, and start the Pi. It sets itself up from the internet.
+#
+# The image is 64-bit Raspberry Pi OS with desktop, for the Pi 3B+, Pi Zero 2 W,
+# Pi 4 and Pi 5.
+name: Build deck image
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the deck into the image recipe
+        run: |
+          dest=deck/image/stage-cyberdeck/00-install/files/cyberdeck
+          mkdir -p "$dest"
+          rsync -a --exclude .git --exclude .github --exclude deck/image/stage-cyberdeck ./ "$dest/"
+
+      - name: Build the image (pi-gen)
+        id: build
+        uses: usimd/pi-gen-action@v1
+        with:
+          image-name: offline-family-wiki
+          pi-gen-version: arm64
+          release: trixie
+          stage-list: stage0 stage1 stage2 stage3 stage4 ./deck/image/stage-cyberdeck
+          export-last-stage-only: true
+          compression: xz
+          hostname: library
+          locale: en_US.UTF-8
+          timezone: America/Los_Angeles
+          keyboard-keymap: us
+          keyboard-layout: English (US)
+          wpa-country: US
+          enable-ssh: 0
+          increase-runner-disk-size: true
+          verbose-output: true
+          github-token: ${{ github.token }}
+
+      - name: Keep the image with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-family-wiki-image
+          path: ${{ steps.build.outputs.image-path }}
+          retention-days: 7
+          compression-level: 0
+
+      - name: Attach the image to a release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.build.outputs.image-path }}
+          body: |
+            Ready-to-burn image of the Offline Family Wiki deck (64-bit Raspberry Pi OS with desktop).
+            Works on Pi 3B+, Pi Zero 2 W, Pi 4 and Pi 5. See the README section "Ready-made image".
