@@ -1,0 +1,185 @@
+# Offline Library Cyberdeck
+
+A Raspberry Pi that holds Wikipedia, medical and survival references, and your own
+PDF/EPUB manuals. It all works with no internet. Plug it into any TV, or join its
+Wi-Fi from a phone. One search box searches everything.
+
+```
+ ┌──────────── Pi 3 (main deck) ────────────┐
+ │  kiwix-serve  ←  .zim files              │──HDMI──► TV / monitor / built-in screen
+ │   ├ Wikipedia, WikiMed, survival guides  │
+ │   └ "Family Library" (your PDFs + EPUBs) │──Wi-Fi hotspot──► phones, tablets
+ └──────────────────────────────────────────┘
+ Pi Zero W (each one) = a pocket copy: same software, smaller set of files, Wi-Fi only
+```
+
+What's in this folder:
+
+| File | What it does | Where you run it |
+|---|---|---|
+| `deck/setup-deck.sh` | Installs everything on a Pi and starts the library at boot | On each Pi |
+| `deck/get_zims.py` | Finds and downloads the newest Wikipedia, survival guides and so on | Pi 3 or any computer |
+| `deck/home/index.html` | The family home page: a big search box and collection tiles | Installed by setup |
+| `library-builder/make_library_zim.py` | Turns your PDFs and EPUBs into one searchable "Family Library" | Pi 3 or any computer |
+
+---
+
+## 1. What you need
+
+- **Pi 3:** a 256 GB microSD card (A2 rated, from a good brand). 128 GB works if you
+  skip full Wikipedia.
+- **Pi Zero W:** a 64–128 GB microSD card each.
+- An HDMI cable (the Zero W needs a mini-HDMI adapter), plus a small wireless
+  keyboard with a touchpad.
+- **Power:** a USB power bank that can supply at least **2.4 A** for the Pi 3. Weak
+  power banks cause random crashes and corrupted SD cards. The Zero W runs on almost
+  any power bank.
+- For the first setup, use an Ethernet cable on the Pi 3 if you can. Downloads are
+  much faster than over Wi-Fi.
+
+## 2. Install Raspberry Pi OS
+
+Use **Raspberry Pi Imager** on your computer:
+
+| | Pi 3 | Pi Zero W |
+|---|---|---|
+| OS | **Raspberry Pi OS (64-bit)**, with desktop | **Raspberry Pi OS Lite (32-bit)** |
+
+In Imager, click **Edit Settings** before writing the card and set:
+
+- hostname `library` (use `pocket1`, `pocket2`… for the Zeros)
+- a username and password
+- your home Wi-Fi
+- **Services → enable SSH**
+
+## 3. Copy this folder to the Pi and run the setup
+
+Put the `cyberdeck` folder on a USB stick and copy it to the Pi. Or copy it from your
+computer: `scp -r cyberdeck <your-username>@library.local:`. Then, on the Pi:
+
+**Pi 3 (TV or screen, plus a Wi-Fi hotspot for phones):**
+```bash
+cd ~/cyberdeck/deck && sudo ./setup-deck.sh --kiosk --hotspot "Family Library" "choose-a-password"
+```
+Leave out `--hotspot ...` for now if you still want the Pi on your home Wi-Fi while
+you load it up (see step 7).
+
+**Pi Zero W (pocket library, no screen):**
+```bash
+cd ~/cyberdeck/deck && sudo ./setup-deck.sh --hotspot "Pocket Library 1" "choose-a-password"
+```
+
+The setup:
+- installs Kiwix
+- starts the library automatically at every boot
+- on the Pi 3 with `--kiosk`, opens the library full-screen when the desktop starts
+  (F11 leaves full screen)
+- rescans the library by itself whenever a `.zim` file is added or removed
+
+Your collections go in **`/srv/library/zims`**.
+
+## 4. Download Wikipedia and the survival collections
+
+On the Pi 3 itself (simplest; use Ethernet if you can):
+
+```bash
+cd ~/cyberdeck/deck
+python3 get_zims.py list                          # recommended set with current sizes
+python3 get_zims.py get starter -o /srv/library/zims
+```
+
+The **starter set** is:
+- the post-disaster survival guides
+- WikiMed (medical encyclopedia)
+- Simple English Wikipedia (easy reading for the kids)
+- full English Wikipedia without pictures (the big one, roughly 50+ GB)
+
+Other options:
+- Add more by name, for example
+  `python3 get_zims.py get ifixit_en_all outdoors.stackexchange.com_en_all -o /srv/library/zims`.
+- Find anything else with `python3 get_zims.py search gardening`.
+- If a download stops, run the same command again and it continues where it left off.
+
+Each finished file appears on the home page within a few seconds.
+
+## 5. Turn your PDFs and EPUBs into the "Family Library"
+
+1. Put your files in a folder. Sub-folders become shelves on the library page:
+   ```
+   my-books/
+     Medical/        first-aid.pdf, field-surgery.epub
+     Food & Water/   canning.pdf, water-purification.pdf
+     Shelter/        ...
+   ```
+2. Build it. On the Pi 3 (the Zero W can't do this step; it's too limited):
+   ```bash
+   sudo apt install -y python3-venv poppler-utils
+   python3 -m venv ~/zimenv && ~/zimenv/bin/pip install -r ~/cyberdeck/library-builder/requirements.txt
+   ~/zimenv/bin/python ~/cyberdeck/library-builder/make_library_zim.py ~/my-books /srv/library/zims/family_library.zim
+   ```
+   It also works on Windows, Mac or Linux: install Python, run
+   `pip install libzim pypdf`, run the same command, then copy the `.zim` file to the
+   Pi. On a PC, poppler-utils is optional.
+3. To add books later, put them in the folder and run the same command again. The
+   new file replaces the old one.
+
+What your family gets:
+- Every PDF is split into short sections, using the PDF's own chapters when it has
+  them. Each section's text is fully searchable, and a button opens the **original
+  PDF at that page** so pictures and diagrams are there too.
+- Every EPUB becomes chapters with its pictures.
+- Scanned PDFs (pictures of pages, no text) still open, but search can't see inside
+  them. The build lists those PDFs at the end. To fix one, run
+  `ocrmypdf scanned.pdf fixed.pdf` (`sudo apt install ocrmypdf`) and rebuild.
+
+Useful options:
+
+| Option | Effect |
+|---|---|
+| `--title "Smith Family Library"` | Name shown on the home page |
+| `--pages-per-section 4` | Shorter PDF sections |
+| `--no-originals` | Leave the original PDFs out: much smaller, but no pictures |
+| `--use-pdf-titles` | Use the title stored inside each PDF instead of the file name |
+
+## 6. Everyday use (for the family)
+
+- **Turn it on:** plug in power. After about a minute the library opens on the TV.
+- **Search:** type in the big box, for example `purify water`, `broken arm splint`
+  or `snake bite`. Results come from every collection, with your own manuals mixed
+  in with Wikipedia.
+- **Go home:** the 🏠 button at the top of every page.
+- **On a phone:**
+  1. Join the Wi-Fi called **Family Library**.
+  2. Open **http://10.42.0.1** in the browser.
+- **Turn it off:** shut down from the Pi's menu, or run `sudo poweroff`, before
+  unplugging. Pulling the power while it's on can damage the SD card.
+
+Print this section and keep it with the deck.
+
+## 7. Notes and fixes
+
+- **Hotspot versus home Wi-Fi:** while the hotspot is on, the Pi can't use your home
+  Wi-Fi. Load everything first, then add the hotspot by running setup again with
+  `--hotspot`. To remove the hotspot: `sudo nmcli connection delete library-hotspot`.
+- **Changed the home page** (`deck/home/index.html`)? Run setup again, or copy the
+  file to `/srv/library/home/` and run `sudo systemctl restart kiwix-library`.
+- **A collection doesn't show up:** run `sudo systemctl restart kiwix-library`, then
+  `journalctl -u kiwix-library -n 30` to see why.
+- **Wi-Fi country** is set to US in the setup script (`do_wifi_country US`). Change
+  it if you're elsewhere.
+- **What to put on a Pi Zero W:** keep it small. The survival guides, WikiMed and
+  Simple English Wikipedia work well. Full Wikipedia fits on a 128 GB card, but
+  searching it on the Zero's single slow core takes a long time. Copy the `.zim`
+  files from the Pi 3 or your PC onto each Zero's `/srv/library/zims`.
+- **Pictures in Wikipedia:** the "nopic" version keeps the deck to about 55 GB. The
+  `wikipedia_en_all_maxi` version has every picture but needs a 256 GB+ drive.
+  Download it later if you want.
+
+## 8. Later: screen and battery
+
+- **Screen:** the official 7" touchscreen connects by ribbon cable, so HDMI stays
+  free for a TV. A 5" HDMI screen from Waveshare also works. The library page adjusts
+  to any screen size.
+- **Battery:** a power bank is fine to start. A UPS HAT gives a cleaner build with a
+  battery gauge and safe shutdown when the battery runs low.
+- **Case:** a small hard case with a foam cut-out, or a 3D-printed shell.
