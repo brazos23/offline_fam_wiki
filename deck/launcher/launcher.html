@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deck home</title>
+<style>
+  :root { --bg:#f3ead7; --fg:#1d1d1b; --muted:#5a5850; --accent:#4c663b; --on-accent:#fff; --card:#fff;
+          --line:#ddd3bf; --off:#c9c1af; --fire:#5a3c22; --fire-opacity:0.15; --warn:#8a3b12; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); overflow:hidden;
+         font: clamp(14px, 1.6vw, 20px)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         -webkit-user-select:none; user-select:none; }
+  .campfire { position:fixed; left:-12vh; bottom:-4vh; height:128vh; width:auto; z-index:-1;
+              color:var(--fire); opacity:var(--fire-opacity); pointer-events:none; }
+  main { height:100%; max-width: 72rem; margin:0 auto; padding: 3.5vh 4vw;
+         display:flex; flex-direction:column; gap: 3.2vh; }
+
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; }
+  .clock { font-size: clamp(2rem, 6.5vh, 3.6rem); font-weight:700; line-height:1; letter-spacing:-1px; }
+  .date { color:var(--muted); margin-top:.35rem; }
+  .name { text-align:right; }
+  .name b { display:block; font-size: 1.15rem; }
+  .net { color:var(--muted); font-size:.9rem; margin-top:.2rem; }
+  .net.online { color:var(--accent); font-weight:600; }
+
+  h2 { margin:0 0 1.2vh; font-size: .95rem; font-weight:600; color:var(--muted); text-transform: uppercase; letter-spacing:.06em; }
+
+  button { font: inherit; color: inherit; cursor:pointer; }
+  .apps { display:grid; grid-template-columns: 2fr repeat(4, minmax(0, 1fr)); gap: 1.6vw; }
+  .app { display:flex; flex-direction:column; align-items:center; justify-content:center; gap: 1.4vh;
+         min-height: clamp(96px, 22vh, 190px); padding: 1.6vh 1vw; border-radius:18px;
+         background:var(--card); border:2px solid var(--line); }
+  .app:hover, .app:focus-visible, .toggle:hover, .toggle:focus-visible { border-color:var(--accent); outline:none; }
+  .app .ico { flex: none; width: clamp(44px, 9vh, 76px); height: clamp(44px, 9vh, 76px); border-radius: 16px;
+              background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; }
+  .app .ico svg { width:56%; height:56%; }
+  .app span { font-weight:600; font-size: 1.05rem; text-align:center; line-height:1.2; }
+  .app small { color:var(--muted); font-size:.82rem; margin-top:-.8vh; text-align:center; }
+  .app.wiki { flex-direction:row; justify-content:flex-start; gap: 1.6vw; padding-left: 2vw; }
+  .app.wiki .ico { width: clamp(56px, 12vh, 104px); height: clamp(56px, 12vh, 104px); }
+  .app.wiki .txt { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; text-align:left; }
+  .app.wiki span { font-size: 1.45rem; text-align:left; }
+  .app.wiki small { margin:0; text-align:left; font-size:.9rem; }
+  .app.power .ico { background:#3d3a33; }
+
+  .toggles { display:grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2vw; }
+  .toggle { display:flex; flex-direction:column; gap:.6vh; align-items:flex-start; text-align:left;
+            padding: 1.6vh 1.1vw; border-radius:16px; background:var(--card); border:2px solid var(--line);
+            min-height: clamp(84px, 17vh, 140px); position:relative; }
+  .toggle .top { display:flex; width:100%; justify-content:space-between; align-items:center; }
+  .toggle .tico { width: clamp(30px, 5.5vh, 44px); height: clamp(30px, 5.5vh, 44px); border-radius:12px;
+                  background:#ece5d6; color:var(--muted); display:flex; align-items:center; justify-content:center; }
+  .toggle .tico svg { width:58%; height:58%; }
+  .toggle b { font-size: 1rem; line-height:1.2; }
+  .toggle .state { color:var(--muted); font-size:.82rem; line-height:1.25; overflow:hidden; text-overflow:ellipsis;
+                   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .switch { width: 44px; height: 26px; border-radius: 13px; background: var(--off); position:relative; flex:none;
+            transition: background .15s; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%;
+                   background:#fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .toggle[aria-checked="true"] { border-color: var(--accent); }
+  .toggle[aria-checked="true"] .switch { background: var(--accent); }
+  .toggle[aria-checked="true"] .switch::after { left: 21px; }
+  .toggle[aria-checked="true"] .tico { background: var(--accent); color: var(--on-accent); }
+  .toggle.busy { opacity:.6; pointer-events:none; }
+  .toggle.unavailable { opacity:.55; }
+  .toggle.unavailable .switch { visibility:hidden; }
+
+  .info { display:none; background:var(--card); border:2px solid var(--accent); border-radius:14px;
+          padding: 1.2vh 1.2vw; font-size:.95rem; }
+  .info.show { display:block; }
+  .info b { color: var(--accent); }
+
+  .toast { position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); max-width: 90vw;
+           background:#2b2a26; color:#fff; padding:.8rem 1.2rem; border-radius:12px; font-size:.95rem;
+           opacity:0; transition: opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  .toast.err { background: var(--warn); }
+
+  dialog { border:0; border-radius:18px; padding: 1.6rem; background:var(--card); color:var(--fg);
+           max-width: 28rem; width: 90vw; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(30,25,15,.45); }
+  dialog h3 { margin:0 0 .4rem; font-size:1.3rem; }
+  dialog p { margin:0 0 1.2rem; color:var(--muted); }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; }
+  .btn { flex:1; padding:.9rem 1rem; border-radius:12px; border:2px solid var(--accent); background:none;
+         color:var(--accent); font-weight:600; min-width: 7rem; }
+  .btn.primary { background:var(--accent); color:var(--on-accent); }
+  .btn.danger { background:#3d3a33; border-color:#3d3a33; color:#fff; }
+
+  @media (max-width: 760px) {
+    .apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .app.wiki { grid-column: 1 / -1; }
+    .toggles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    body { overflow:auto; }
+    main { height:auto; }
+  }
+</style>
+</head>
+<body>
+<svg class="campfire" viewBox="0 0 640 720" aria-hidden="true" focusable="false">
+  <defs>
+    <mask id="fire-core"><rect width="640" height="720" fill="#fff"/>
+      <path d="M322 300 C312 350 272 380 270 440 C268 500 296 540 322 548 C350 540 376 502 372 446 C369 404 344 384 340 350 C334 372 326 384 318 396 C322 360 326 330 322 300 Z" fill="#000" fill-opacity="0.55"/></mask>
+    <mask id="fire-gap"><rect width="640" height="720" fill="#fff"/>
+      <path d="M118 600 L512 520 C530 516 546 528 548 544 C550 560 540 574 522 578 L130 658 C112 662 96 650 94 634 C92 618 102 604 118 600 Z" fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"/></mask>
+  </defs>
+  <g transform="translate(0 52)" fill="currentColor">
+    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-opacity="0.35">
+      <path d="M318 120 C290 90 340 60 312 28" stroke-width="12"/>
+      <path d="M352 150 C380 112 340 82 372 40" stroke-width="9"/>
+      <path d="M286 160 C262 130 292 108 270 76" stroke-width="7"/>
+    </g>
+    <g mask="url(#fire-core)">
+      <path d="M322 150 C304 220 250 250 246 320 C244 360 258 380 250 410 C236 390 224 370 226 340 C196 380 186 430 196 480 C208 538 262 572 322 576 C384 572 438 538 448 476 C456 428 440 388 416 356 C418 384 408 404 394 414 C398 380 392 350 378 322 C366 296 360 270 364 240 C346 258 338 284 336 310 C326 270 328 210 322 150 Z"/>
+      <path d="M204 430 C180 410 178 380 188 356 C196 392 214 404 230 420 Z"/>
+      <path d="M446 420 C470 396 470 362 458 340 C452 376 436 392 420 408 Z"/>
+    </g>
+    <path mask="url(#fire-gap)" d="M522 600 L128 520 C110 516 94 528 92 544 C90 560 100 574 118 578 L510 658 C528 662 544 650 546 634 C548 618 538 604 522 600 Z"/>
+    <path d="M118 600 L512 520 C530 516 546 528 548 544 C550 560 540 574 522 578 L130 658 C112 662 96 650 94 634 C92 618 102 604 118 600 Z"/>
+  </g>
+</svg>
+
+<main>
+  <header>
+    <div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="name">
+      <b id="deckname">Offline Family Wiki</b>
+      <div class="net" id="net">Checking connections…</div>
+    </div>
+  </header>
+
+  <section aria-labelledby="apps-h">
+    <h2 id="apps-h">Apps</h2>
+    <div class="apps">
+      <button class="app wiki" data-open="library" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M20 17v4H6.5A2.5 2.5 0 0 1 4 19.5"/><path d="M9 7h7M9 11h5"/></svg></span>
+        <span class="txt"><span>Family Wiki</span><small>Search everything, no internet needed</small></span>
+      </button>
+      <button class="app" data-open="chromium" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></span>
+        <span>Web browser</span><small>Chromium</small>
+      </button>
+      <button class="app" data-open="files" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+        <span>Files</span><small>USB drives, downloads</small>
+      </button>
+      <button class="app" data-open="desktop" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+        <span>Desktop</span><small>Full Raspberry Pi desktop</small>
+      </button>
+      <button class="app power" id="power" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></span>
+        <span>Power</span><small>Shut down or restart</small>
+      </button>
+    </div>
+  </section>
+
+  <section aria-labelledby="conn-h">
+    <h2 id="conn-h">Connections <span style="text-transform:none;letter-spacing:0;font-weight:400">· all start off to save battery</span></h2>
+    <div class="toggles">
+      <button class="toggle" data-item="wifi" role="switch" aria-checked="false" type="button">
+        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10.5 10.5 0 0 1 14 0"/><path d="M8.5 15.5a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></span><span class="switch"></span></span>
+        <b>Wi-Fi</b><span class="state">Off</span>
+      </button>
+      <button class="toggle" data-item="hotspot" role="switch" aria-checked="false" type="button">
+        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M11 18h2"/><path d="M4.5 8.5a6 6 0 0 0 0 7M19.5 8.5a6 6 0 0 1 0 7"/></svg></span><span class="switch"></span></span>
+        <b>Phone hotspot</b><span class="state">Off</span>
+      </button>
+      <button class="toggle" data-item="relay" role="switch" aria-checked="false" type="button">
+        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg></span><span class="switch"></span></span>
+        <b>Internet relay</b><span class="state">Needs USB adapter</span>
+      </button>
+      <button class="toggle" data-item="bluetooth" role="switch" aria-checked="false" type="button">
+        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></span><span class="switch"></span></span>
+        <b>Bluetooth</b><span class="state">Off</span>
+      </button>
+      <button class="toggle" data-item="vpn" role="switch" aria-checked="false" type="button">
+        <span class="top"><span class="tico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9.5a2 2 0 0 1 4 0V11"/></svg></span><span class="switch"></span></span>
+        <b>VPN</b><span class="state">Not set up</span>
+      </button>
+    </div>
+  </section>
+
+  <div class="info" id="hsinfo" role="status"></div>
+</main>
+
+<dialog id="powerdlg" aria-labelledby="pw-h">
+  <h3 id="pw-h">Turn off the deck?</h3>
+  <p id="pw-p">Wait until the screen goes dark and the green light stops blinking before unplugging.</p>
+  <div class="row" id="pw-row">
+    <button class="btn danger" id="pw-off" type="button">Shut down</button>
+    <button class="btn" id="pw-reboot" type="button">Restart</button>
+    <button class="btn primary" id="pw-cancel" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="alert"></div>
+
+<script>
+  var LIBRARY_URL = "http://localhost/";
+  var $ = function (id) { return document.getElementById(id); };
+  var busy = {};
+  var last = null;
+
+  // ---- clock ----
+  function tick() {
+    var d = new Date();
+    $("clock").textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    $("date").textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  }
+  tick(); setInterval(tick, 10000);
+
+  // ---- messages ----
+  var toastTimer;
+  function toast(msg, isErr) {
+    var t = $("toast");
+    t.textContent = msg; t.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = "toast" + (isErr ? " err" : ""); }, isErr ? 7000 : 4000);
+  }
+
+  function api(path, body) {
+    var opts = body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Deck": "1" },
+                        body: JSON.stringify(body) } : {};
+    return fetch(path, opts).then(function (r) { return r.json(); });
+  }
+
+  // ---- connections ----
+  function setCard(item, on, text, unavailable) {
+    var el = document.querySelector('.toggle[data-item="' + item + '"]');
+    el.setAttribute("aria-checked", on ? "true" : "false");
+    el.classList.toggle("unavailable", !!unavailable);
+    if (!busy[item]) el.querySelector(".state").textContent = text;
+  }
+
+  function render(s) {
+    last = s;
+    setCard("wifi", s.wifi.on, s.wifi.on ? s.wifi.network + (s.wifi.device === "USB adapter" ? " · USB adapter" : "") : "Off");
+    var hs = s.hotspot;
+    setCard("hotspot", hs.on, !hs.configured ? "Not set up" : hs.on ? "On · " + (hs.ssid || "") : "Off", !hs.configured);
+    setCard("relay", s.relay, s.relay ? "Sharing internet with phones" : (s.usb_adapter ? "Off · adapter ready" : "Needs USB adapter"),
+            !s.usb_adapter && !s.relay);
+    var bt = s.bluetooth.on;
+    setCard("bluetooth", bt === true, bt === null ? "Not available" : bt ? "On" : "Off", bt === null);
+    setCard("vpn", s.vpn.on, !s.vpn.configured ? "Not set up" : s.vpn.on ? "On · " + s.vpn.name : "Off", !s.vpn.configured);
+
+    var net = $("net");
+    if (s.internet) {
+      net.textContent = s.wifi.on ? "Online via Wi-Fi" : s.ethernet ? "Online via Ethernet" : "Online";
+      net.className = "net online";
+    } else {
+      net.textContent = "Offline · the library still works";
+      net.className = "net";
+    }
+
+    var info = $("hsinfo");
+    if (hs.on) {
+      info.innerHTML = "";
+      var parts = [["Phones: join the Wi-Fi ", ""], [hs.ssid || "", "b"]];
+      if (hs.password) parts.push([", password ", ""], [hs.password, "b"]);
+      parts.push([", then open ", ""], ["http://" + hs.address, "b"]);
+      parts.push([s.relay ? " in the browser. Internet is shared too." : " in the browser.", ""]);
+      parts.forEach(function (p) {
+        var n = document.createElement(p[1] || "span"); n.textContent = p[0]; info.appendChild(n);
+      });
+      info.className = "info show";
+    } else {
+      info.className = "info";
+    }
+  }
+
+  function refresh() {
+    return api("/api/status").then(function (s) {
+      if (s && s.wifi) render(s);
+      else $("net").textContent = (s && s.error) ? "Controls unavailable: " + s.error : "Controls unavailable";
+    }).catch(function () { $("net").textContent = "Controls unavailable"; });
+  }
+  refresh(); setInterval(function () { if (!Object.keys(busy).length) refresh(); }, 5000);
+
+  Array.prototype.forEach.call(document.querySelectorAll(".toggle"), function (el) {
+    el.addEventListener("click", function () {
+      var item = el.dataset.item;
+      if (busy[item]) return;
+      var turnOn = el.getAttribute("aria-checked") !== "true";
+      busy[item] = true;
+      el.classList.add("busy");
+      el.querySelector(".state").textContent = turnOn ? "Turning on…" : "Turning off…";
+      api("/api/set", { item: item, on: turnOn }).then(function (r) {
+        if (!r.ok) toast(r.error || "That didn't work.", true);
+        else if (r.note) toast(r.note);
+      }).catch(function () { toast("Couldn't reach the deck controls.", true); })
+        .then(function () { delete busy[item]; el.classList.remove("busy"); return refresh(); });
+    });
+  });
+
+  // ---- apps ----
+  Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (el) {
+    el.addEventListener("click", function () {
+      var app = el.dataset.open;
+      if (app === "library") { location.href = LIBRARY_URL; return; }
+      if (last && last.apps && app in last.apps && !last.apps[app]) { toast("That app isn't installed.", true); return; }
+      toast(app === "desktop" ? "Opening the desktop… use the Deck Home icon to come back." : "Opening…");
+      api("/api/open", { app: app }).then(function (r) { if (!r.ok) toast(r.error || "Couldn't open that.", true); })
+        .catch(function () {});
+    });
+  });
+
+  // ---- power ----
+  var dlg = $("powerdlg");
+  $("power").addEventListener("click", function () { dlg.showModal(); $("pw-cancel").focus(); });
+  $("pw-cancel").addEventListener("click", function () { dlg.close(); });
+  function power(action) {
+    api("/api/power", { action: action }).then(function (r) {
+      if (!r.ok) { toast(r.error || "That didn't work.", true); dlg.close(); return; }
+      $("pw-h").textContent = action === "poweroff" ? "Shutting down…" : "Restarting…";
+      $("pw-p").textContent = action === "poweroff"
+        ? "Wait until the screen goes dark and the green light stops blinking, then unplug."
+        : "The deck will be back in about a minute.";
+      $("pw-row").style.display = "none";
+    }).catch(function () { toast("Couldn't reach the deck controls.", true); });
+  }
+  $("pw-off").addEventListener("click", function () { power("poweroff"); });
+  $("pw-reboot").addEventListener("click", function () { power("reboot"); });
+</script>
+</body>
+</html>

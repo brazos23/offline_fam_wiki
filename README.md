@@ -19,7 +19,8 @@ What's in this folder:
 |---|---|---|
 | `deck/setup-deck.sh` | Installs everything on a Pi and starts the library at boot | On each Pi |
 | `deck/get_zims.py` | Finds and downloads the newest Wikipedia, survival guides and so on | Pi 3 or any computer |
-| `deck/home/index.html` | The family home page: a big search box and collection tiles | Installed by setup |
+| `deck/home/index.html` | The library's front page: a big search box and collection tiles | Installed by setup |
+| `deck/launcher/` | The deck's home screen (big app tiles and Wi-Fi/hotspot/Bluetooth switches) and its radio controls | Installed by setup (`--kiosk`) |
 | `library-builder/make_library_zim.py` | Turns your PDFs and EPUBs into one searchable "Family Library" | Pi 3 or any computer |
 
 ---
@@ -57,12 +58,19 @@ In Imager, click **Edit Settings** before writing the card and set:
 Put the `cyberdeck` folder on a USB stick and copy it to the Pi. Or copy it from your
 computer: `scp -r cyberdeck <your-username>@library.local:`. Then, on the Pi:
 
-**Pi 3 (TV or screen, plus a Wi-Fi hotspot for phones):**
+**Pi 3 (the cyberdeck: home screen on the TV or built-in screen):**
 ```bash
 cd ~/cyberdeck/deck && sudo ./setup-deck.sh --kiosk --hotspot "Family Library" "choose-a-password"
 ```
-Leave out `--hotspot ...` for now if you still want the Pi on your home Wi-Fi while
-you load it up (see step 7).
+If you leave out `--hotspot ...`, the hotspot is still created, called
+**Family Library**, with a made-up password. The setup prints the password, and the
+home screen shows it whenever the hotspot is on.
+
+> **Important:** on the deck, Wi-Fi, the hotspot and Bluetooth all start **off** at
+> every boot, to save battery. If you set up over Wi-Fi/SSH, that connection drops
+> after the reboot until you switch Wi-Fi on from the home screen. **Ethernet always
+> works**, so it's the easiest way to load files at home. If your keyboard or mouse
+> is Bluetooth, add `--keep-bluetooth`.
 
 **Pi Zero W (pocket library, no screen):**
 ```bash
@@ -72,15 +80,18 @@ cd ~/cyberdeck/deck && sudo ./setup-deck.sh --hotspot "Pocket Library 1" "choose
 The setup:
 - installs Kiwix
 - starts the library automatically at every boot
-- on the Pi 3 with `--kiosk`, opens the library full-screen when the desktop starts
-  (F11 leaves full screen)
 - rescans the library by itself whenever a `.zim` file is added or removed
+- switches Bluetooth off at startup (both Pis)
+- on the Pi 3 with `--kiosk`: opens the deck home screen full-screen at startup, and
+  switches Wi-Fi and the hotspot off at startup
+- on the Pi Zero W: runs the hotspot all the time, since it's the only way to reach it
 
 Your collections go in **`/srv/library/zims`**.
 
 ## 4. Download Wikipedia and the survival collections
 
-On the Pi 3 itself (simplest; use Ethernet if you can):
+On the Pi 3 itself. Use Ethernet if you can, or switch Wi-Fi on from the home screen
+first. (To type commands, open **Desktop** on the home screen, then the Terminal.)
 
 ```bash
 cd ~/cyberdeck/deck
@@ -143,30 +154,69 @@ Useful options:
 
 ## 6. Everyday use (for the family)
 
-- **Turn it on:** plug in power. After about a minute the library opens on the TV.
+**Turn it on:** plug in power. After about a minute the **home screen** appears:
+
+| Tile | What it does |
+|---|---|
+| **Family Wiki** | The offline library: search everything, no internet needed |
+| **Web browser** | Chromium, for when there *is* internet |
+| **Files** | Open USB sticks and downloaded files |
+| **Desktop** | The full Raspberry Pi desktop. The **Deck Home** icon there brings the home screen back |
+| **Power** | Shut down or restart safely |
+
+**Connections** (all start off to save battery; tap to switch on or off):
+
+| Switch | What it does |
+|---|---|
+| **Wi-Fi** | Joins a saved Wi-Fi network (to join a new one, use the Wi-Fi menu on the Desktop once) |
+| **Phone hotspot** | Phones and tablets can use the library. The screen shows the network name, password and address to type |
+| **Internet relay** | Hotspot **and** Wi-Fi at the same time, so phones also get internet. Needs the USB Wi-Fi adapter plugged in |
+| **Bluetooth** | For Bluetooth keyboards, speakers and so on |
+| **VPN** | Shows "Not set up" until you add a VPN (see step 7) |
+
+**Using the library:**
 - **Search:** type in the big box, for example `purify water`, `broken arm splint`
   or `snake bite`. Results come from every collection, with your own manuals mixed
   in with Wikipedia.
-- **Go home:** the 🏠 button at the top of every page.
-- **On a phone:**
-  1. Join the Wi-Fi called **Family Library**.
-  2. Open **http://10.42.0.1** in the browser.
-- **Turn it off:** shut down from the Pi's menu, or run `sudo poweroff`, before
-  unplugging. Pulling the power while it's on can damage the SD card.
+- **Go back:** the 🏠 button at the top of a page returns to the library's front page.
+  **← Deck home** at its top-left returns to the home screen.
+- **On a phone:** switch on **Phone hotspot**, then follow the line that appears on the
+  screen: join the Wi-Fi, then open **http://10.42.0.1**.
+
+**Turn it off:** **Power → Shut down**, and wait for the green light to stop before
+unplugging. Pulling the power while it's on can damage the SD card.
 
 Print this section and keep it with the deck.
 
 ## 7. Notes and fixes
 
-- **Hotspot versus home Wi-Fi:** while the hotspot is on, the Pi can't use your home
-  Wi-Fi. Load everything first, then add the hotspot by running setup again with
-  `--hotspot`. To remove the hotspot: `sudo nmcli connection delete library-hotspot`.
+- **Hotspot versus Wi-Fi:** the Pi's built-in Wi-Fi does one job at a time. When you
+  switch on the hotspot, Wi-Fi turns off; the home screen tells you. With the **USB
+  Wi-Fi adapter** plugged in, both work at once: the built-in radio runs the hotspot
+  and the adapter joins the Wi-Fi network (that's **Internet relay**).
+- **USB Wi-Fi adapter:** keep it in the deck's bag and plug it in only when you need
+  the relay. It uses about 0.5–1 W while connected. To check it works on the Pi,
+  plug it in and run `nmcli device`. A second Wi-Fi device (usually `wlan1`) should
+  appear. If it doesn't, Raspberry Pi OS has no driver for that adapter. Adapters
+  with MediaTek or Ralink chips usually work without extra setup. Many cheap Realtek
+  ones don't.
+- **Power use, roughly:** the Pi 3 idles around 1.5 W, the hotspot adds about
+  0.2–0.4 W, the USB adapter 0.5–1 W, and a 7" screen 2–3 W. So the screen matters
+  most, and leaving radios off still helps.
+- **VPN:** the switch works with any VPN that NetworkManager knows about. For
+  WireGuard, copy your `.conf` file to the Pi, then run
+  `sudo nmcli connection import type wireguard file wg0.conf`. The VPN switch then
+  shows it. It only connects when the deck has internet.
+- **Change the hotspot name or password:** run setup again with
+  `--hotspot "New name" "new-password"`.
+- **Home screen doesn't appear:** open the Desktop and double-click **Deck Home**. If
+  the switches say "Controls unavailable", run setup again.
 - **Changed the home page** (`deck/home/index.html`)? Run setup again, or copy the
   file to `/srv/library/home/` and run `sudo systemctl restart kiwix-library`.
 - **A collection doesn't show up:** run `sudo systemctl restart kiwix-library`, then
   `journalctl -u kiwix-library -n 30` to see why.
-- **Wi-Fi country** is set to US in the setup script (`do_wifi_country US`). Change
-  it if you're elsewhere.
+- **Wi-Fi country** is US unless you add `--wifi-country GB` (or your country's
+  two-letter code) to the setup command.
 - **What to put on a Pi Zero W:** keep it small. The survival guides, WikiMed and
   Simple English Wikipedia work well. Full Wikipedia fits on a 128 GB card, but
   searching it on the Zero's single slow core takes a long time. Copy the `.zim`
@@ -178,8 +228,8 @@ Print this section and keep it with the deck.
 ## 8. Later: screen and battery
 
 - **Screen:** the official 7" touchscreen connects by ribbon cable, so HDMI stays
-  free for a TV. A 5" HDMI screen from Waveshare also works. The library page adjusts
-  to any screen size.
+  free for a TV. A 5" HDMI screen from Waveshare also works. The home screen and
+  library are laid out to fit the 7" screen (800×480) as well as a TV.
 - **Battery:** a power bank is fine to start. A UPS HAT gives a cleaner build with a
   battery gauge and safe shutdown when the battery runs low.
 - **Case:** a small hard case with a foam cut-out, or a 3D-printed shell.

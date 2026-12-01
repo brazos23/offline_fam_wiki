@@ -50,6 +50,9 @@
   .bar { display:flex; justify-content:space-between; align-items:center; margin: 0 0 1rem; color:var(--muted); }
   .linkbtn { background:none; color:var(--accent); border:2px solid var(--accent); font-size:1rem; padding:.5rem 1rem; }
   .hidden { display:none !important; }
+  .deckhome { position:fixed; top:1rem; left:1rem; padding:.55rem 1rem; border-radius:12px; background:var(--card);
+              border:2px solid var(--line); color:var(--fg); text-decoration:none; font-size:.95rem; font-weight:600; }
+  .deckhome:hover, .deckhome:focus { border-color:var(--accent); outline:none; }
   /* Ghosted campfire on the left, behind everything. Change --fire-opacity above
      to make it stronger or fainter (0 hides it). */
   .campfire { position:fixed; left:-12vh; bottom:-4vh; height:128vh; width:auto; z-index:-1;
@@ -84,6 +87,7 @@
     <path d="M118 600 L512 520 C530 516 546 528 548 544 C550 560 540 574 522 578 L130 658 C112 662 96 650 94 634 C92 618 102 604 118 600 Z"/>
   </g>
 </svg>
+<a class="deckhome hidden" id="deckhome" href="http://127.0.0.1:8088/">← Deck home</a>
 <main>
   <h1 id="name">Offline Family Wiki</h1>
   <p class="sub">Works without internet. Type what you want to know.</p>
@@ -118,6 +122,11 @@
   // -------------------------------------------------------------------------
 
   document.getElementById("name").textContent = LIBRARY_NAME;
+
+  // On the deck itself (not on phones), show a button back to the deck's home screen.
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    document.getElementById("deckhome").classList.remove("hidden");
+  }
 
   // ---- Search every collection at once -----------------------------------
   // Results are shown here; each one opens inside Kiwix's viewer so the

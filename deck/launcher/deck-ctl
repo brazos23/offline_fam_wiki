@@ -1,0 +1,356 @@
+#!/usr/bin/python3 -I
+"""
+deck-ctl - switch the deck's radios on and off.
+
+Installed as /usr/local/sbin/deck-ctl and run as root (the home screen calls it
+through a narrow sudo rule). Everything here uses NetworkManager (nmcli) and
+rfkill, which Raspberry Pi OS Bookworm and newer ship with.
+
+    deck-ctl status                      JSON with the state of everything
+    deck-ctl wifi|hotspot|relay|bluetooth|vpn on|off
+    deck-ctl boot                        run at startup: radios off (deck mode)
+    deck-ctl poweroff|reboot
+
+Radios:
+  * built-in Wi-Fi   joins your saved networks ("Wi-Fi"), OR runs the hotspot
+  * USB Wi-Fi adapter (optional, plug in when needed) joins a network while the
+    built-in radio runs the hotspot = "Internet relay" for phones
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+CONF_FILE = "/etc/deck.conf"
+
+
+def read_conf():
+    conf = {}
+    try:
+        with open(CONF_FILE) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    conf[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return conf
+
+
+CONF = read_conf()
+HOTSPOT = CONF.get("HOTSPOT_CON", "deck-hotspot")
+
+
+class Fail(Exception):
+    pass
+
+
+def run(*args, timeout=30):
+    try:
+        return subprocess.run(list(args), capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(args, 127, "", f"{args[0]} not found")
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "", "timed out")
+
+
+def nm(*args, timeout=30):
+    return run("nmcli", *args, timeout=timeout)
+
+
+def terse(text):
+    """Parse nmcli -t output (':' separated, '\\:' escaped)."""
+    rows = []
+    for line in text.splitlines():
+        fields, cur, esc = [], "", False
+        for ch in line:
+            if esc:
+                cur += ch
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == ":":
+                fields.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        fields.append(cur)
+        rows.append(fields)
+    return rows
+
+
+# ---------------------------------------------------------------- state --
+def devices():
+    out = nm("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").stdout
+    return [dict(zip(("dev", "type", "state", "con"), r)) for r in terse(out) if len(r) >= 4]
+
+
+def wifi_devices():
+    return [d for d in devices() if d["type"] == "wifi"]
+
+
+def driver(dev):
+    return os.path.basename(os.path.realpath(f"/sys/class/net/{dev}/device/driver"))
+
+
+def builtin_and_usb():
+    devs = [d["dev"] for d in wifi_devices()]
+    builtin = next((d for d in devs if driver(d) == "brcmfmac"), None)
+    if builtin is None and devs:
+        builtin = "wlan0" if "wlan0" in devs else devs[0]
+    return builtin, [d for d in devs if d != builtin]
+
+
+def radio_on():
+    return nm("radio", "wifi").stdout.strip() == "enabled"
+
+
+def hotspot_active():
+    out = nm("-t", "-f", "NAME", "connection", "show", "--active").stdout
+    return any(r[0] == HOTSPOT for r in terse(out))
+
+
+def hotspot_configured():
+    return nm("connection", "show", HOTSPOT).returncode == 0
+
+
+def client():
+    """The Wi-Fi network we're joined to: (device, connection) or None."""
+    for d in wifi_devices():
+        if d["state"].startswith("connected") and d["con"] and d["con"] != HOTSPOT:
+            return d["dev"], d["con"]
+    return None
+
+
+def bluetooth_on():
+    out = run("rfkill", "list", "bluetooth").stdout
+    if "Soft blocked" not in out:
+        return None  # no Bluetooth hardware
+    return "Soft blocked: no" in out
+
+
+def vpn_connection():
+    out = nm("-t", "-f", "NAME,TYPE", "connection", "show").stdout
+    for r in terse(out):
+        if len(r) >= 2 and r[1] in ("wireguard", "vpn"):
+            return r[0]
+    return None
+
+
+def status():
+    builtin, usb = builtin_and_usb()
+    c = client()
+    hs_on = hotspot_active()
+    hs = {"on": hs_on, "configured": hotspot_configured(), "ssid": None, "password": None,
+          "address": "10.42.0.1"}
+    if hs["configured"]:
+        hs["ssid"] = nm("-g", "802-11-wireless.ssid", "connection", "show", HOTSPOT).stdout.strip() or None
+        hs["password"] = nm("-s", "-g", "802-11-wireless-security.psk", "connection", "show",
+                            HOTSPOT).stdout.strip() or None
+        addr = nm("-g", "ipv4.addresses", "connection", "show", HOTSPOT).stdout.strip()
+        if addr:
+            hs["address"] = addr.split("/")[0].split(",")[0].strip()
+    vpn = vpn_connection()
+    vpn_on = False
+    if vpn:
+        out = nm("-t", "-f", "NAME", "connection", "show", "--active").stdout
+        vpn_on = any(r[0] == vpn for r in terse(out))
+    eth = any(d["type"] == "ethernet" and d["state"].startswith("connected") for d in devices())
+    return {
+        "wifi": {"on": bool(c), "network": c[1] if c else None,
+                 "device": None if not c else ("USB adapter" if c[0] != builtin else "built-in")},
+        "hotspot": hs,
+        "usb_adapter": bool(usb),
+        "relay": bool(hs_on and c and c[0] != builtin),
+        "bluetooth": {"on": bluetooth_on()},
+        "vpn": {"configured": bool(vpn), "name": vpn, "on": vpn_on},
+        "ethernet": eth,
+        "internet": bool(run("ip", "route", "show", "default").stdout.strip()),
+        "radio": radio_on(),
+    }
+
+
+# -------------------------------------------------------------- actions --
+def set_radio(on):
+    nm("radio", "wifi", "on" if on else "off")
+    if on:  # wait for the devices to come up
+        for _ in range(20):
+            if all(d["state"] != "unavailable" for d in wifi_devices()):
+                break
+            time.sleep(0.4)
+
+
+def autoconnect(dev, on):
+    nm("device", "set", dev, "autoconnect", "yes" if on else "no")
+
+
+def radio_off_if_idle():
+    if not hotspot_active() and not client():
+        set_radio(False)
+
+
+def join(dev):
+    autoconnect(dev, True)
+    r = nm("device", "connect", dev, timeout=60)
+    if r.returncode != 0:
+        autoconnect(dev, False)
+        return False
+    return True
+
+
+def wifi_on():
+    if client():
+        return None
+    set_radio(True)
+    builtin, usb = builtin_and_usb()
+    if hotspot_active():
+        if not usb:
+            radio_off_if_idle()
+            raise Fail("The hotspot is using the built-in Wi-Fi. Plug in the USB Wi-Fi adapter "
+                       "to use Wi-Fi and the hotspot at the same time.")
+        dev = usb[0]
+    else:
+        dev = builtin or (usb[0] if usb else None)
+    if not dev:
+        raise Fail("No Wi-Fi hardware found.")
+    if not join(dev):
+        radio_off_if_idle()
+        raise Fail("Couldn't join a saved Wi-Fi network. To join a new network, open the "
+                   "Desktop and use the Wi-Fi menu in the top corner.")
+    return None
+
+
+def wifi_off():
+    for d in wifi_devices():
+        if d["con"] and d["con"] != HOTSPOT and d["state"].startswith("connected"):
+            nm("device", "disconnect", d["dev"])
+        if d["con"] != HOTSPOT:
+            autoconnect(d["dev"], False)
+    radio_off_if_idle()
+
+
+def hotspot_on():
+    if not hotspot_configured():
+        raise Fail("The hotspot isn't set up. Run the setup script again.")
+    if hotspot_active():
+        return None
+    set_radio(True)
+    builtin, usb = builtin_and_usb()
+    if not builtin:
+        raise Fail("No Wi-Fi hardware found.")
+    note = None
+    c = client()
+    if c and c[0] == builtin:
+        nm("device", "disconnect", builtin)
+        autoconnect(builtin, False)
+        if usb and join(usb[0]):
+            note = "Wi-Fi moved to the USB adapter so the hotspot can use the built-in radio."
+        else:
+            note = "Wi-Fi was turned off: the hotspot needs the built-in radio."
+    autoconnect(builtin, False)
+    r = nm("connection", "up", HOTSPOT, "ifname", builtin, timeout=45)
+    if r.returncode != 0:
+        radio_off_if_idle()
+        raise Fail("The hotspot didn't start: " + (r.stderr.strip() or r.stdout.strip())[:200])
+    return note
+
+
+def hotspot_off():
+    nm("connection", "down", HOTSPOT)
+    radio_off_if_idle()
+
+
+def relay_on():
+    builtin, usb = builtin_and_usb()
+    if not usb:
+        raise Fail("Plug in the USB Wi-Fi adapter first, then try again.")
+    hotspot_on()
+    c = client()
+    if not c:
+        if not join(usb[0]):
+            raise Fail("The hotspot is on, but the USB adapter couldn't join a saved Wi-Fi "
+                       "network. Open the Desktop and use the Wi-Fi menu to join one.")
+    return "Phones on the hotspot can now reach the internet."
+
+
+def relay_off():
+    hotspot_off()
+    wifi_off()
+
+
+def bluetooth(on):
+    r = run("rfkill", "unblock" if on else "block", "bluetooth")
+    if r.returncode != 0:
+        raise Fail("Couldn't change Bluetooth: " + r.stderr.strip()[:200])
+
+
+def vpn(on):
+    name = vpn_connection()
+    if not name:
+        raise Fail("No VPN is set up yet. See the README section on VPNs.")
+    if on:
+        if not run("ip", "route", "show", "default").stdout.strip():
+            raise Fail("Connect to the internet first (Wi-Fi or Ethernet), then turn on the VPN.")
+        r = nm("connection", "up", name, timeout=60)
+        if r.returncode != 0:
+            raise Fail("The VPN didn't connect: " + (r.stderr.strip() or r.stdout.strip())[:200])
+    else:
+        nm("connection", "down", name)
+
+
+def boot():
+    """At startup: everything off, unless this is a pocket library (always-on hotspot)."""
+    mode = CONF.get("MODE", "deck")
+    if CONF.get("KEEP_BLUETOOTH", "no") != "yes":
+        run("rfkill", "block", "bluetooth")
+    if mode != "deck":
+        return
+    nm("connection", "modify", HOTSPOT, "connection.autoconnect", "no")
+    vpn_name = vpn_connection()
+    if vpn_name:
+        nm("connection", "modify", vpn_name, "connection.autoconnect", "no")
+    for d in wifi_devices():
+        autoconnect(d["dev"], False)
+        if d["state"].startswith("connected"):
+            nm("device", "disconnect", d["dev"])
+    set_radio(False)
+
+
+ACTIONS = {
+    ("wifi", "on"): wifi_on, ("wifi", "off"): wifi_off,
+    ("hotspot", "on"): hotspot_on, ("hotspot", "off"): hotspot_off,
+    ("relay", "on"): relay_on, ("relay", "off"): relay_off,
+    ("bluetooth", "on"): lambda: bluetooth(True), ("bluetooth", "off"): lambda: bluetooth(False),
+    ("vpn", "on"): lambda: vpn(True), ("vpn", "off"): lambda: vpn(False),
+}
+
+
+def main(argv):
+    try:
+        if argv == ["status"]:
+            print(json.dumps(status()))
+            return 0
+        if argv == ["boot"]:
+            boot()
+            return 0
+        if argv in (["poweroff"], ["reboot"]):
+            subprocess.Popen(["systemctl", argv[0]])
+            print(json.dumps({"ok": True}))
+            return 0
+        fn = ACTIONS.get(tuple(argv)) if len(argv) == 2 else None
+        if fn is None:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        note = fn()
+        print(json.dumps({"ok": True, "note": note}))
+        return 0
+    except Fail as e:
+        print(json.dumps({"ok": False, "error": str(e)}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

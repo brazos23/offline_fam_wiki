@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# deck-home - open the deck's home screen full-screen.
+# Runs at login (autostart) and from the "Deck Home" icon on the desktop.
+set -u
+
+CONF=/etc/deck.conf
+BROWSER=$(sed -n 's/^BROWSER=//p' "$CONF" 2>/dev/null | tr -d '"')
+[ -n "$BROWSER" ] || BROWSER=$(command -v chromium || command -v chromium-browser)
+PROFILE="$HOME/.config/deck-kiosk"
+URL="http://127.0.0.1:8088/"
+
+up() { curl -s -o /dev/null --max-time 1 "${URL}api/ping"; }
+
+# Start the small helper that serves the home screen, if it isn't running.
+if ! up; then
+  mkdir -p "$HOME/.cache"
+  setsid -f python3 -I /opt/deck/deck-launcher.py >"$HOME/.cache/deck-launcher.log" 2>&1 < /dev/null
+  for _ in $(seq 40); do up && break; sleep 0.25; done
+fi
+
+# Already open? Don't open a second copy.
+if pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null; then
+  exit 0
+fi
+
+exec "$BROWSER" --kiosk --user-data-dir="$PROFILE" --noerrdialogs --disable-session-crashed-bubble \
+  --no-first-run --disable-translate --password-store=basic --check-for-update-interval=31536000 \
+  "$URL"

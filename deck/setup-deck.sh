@@ -3,17 +3,19 @@
 #
 # Run on the Pi (Raspberry Pi OS, Bookworm or newer), from this folder:
 #
-#   Pi 3 with a screen/TV (boots straight into the library):
-#       sudo ./setup-deck.sh --kiosk
-#   Add its own Wi-Fi so phones can use it too:
+#   Pi 3 cyberdeck (boots into a full-screen home screen; Wi-Fi, hotspot and
+#   Bluetooth all start OFF and are switched on from the home screen):
 #       sudo ./setup-deck.sh --kiosk --hotspot "Family Library" "pick-a-password"
-#   Pi Zero W pocket library (no screen, phones connect over Wi-Fi):
+#   Pi Zero W pocket library (no screen; hotspot always on for phones):
 #       sudo ./setup-deck.sh --hotspot "Pocket Library" "pick-a-password"
 #
 # Other options:
-#   --zim-dir DIR   where the .zim files live (default /srv/library/zims;
-#                   use a USB drive path such as /mnt/library/zims if you like)
-#   --port N        web port (default 80)
+#   --zim-dir DIR        where the .zim files live (default /srv/library/zims;
+#                        use a USB drive path such as /mnt/library/zims if you like)
+#   --port N             web port (default 80)
+#   --keep-bluetooth     don't switch Bluetooth off at startup (use this if your
+#                        keyboard or mouse is Bluetooth)
+#   --wifi-country CC    two-letter country code for Wi-Fi rules (default US)
 #
 # After setup, just copy .zim files into the zims folder. The library picks
 # them up by itself within a few seconds - no restart needed.
@@ -24,6 +26,8 @@ PORT=80
 KIOSK=0
 HOTSPOT_SSID=""
 HOTSPOT_PASS=""
+KEEP_BT=no
+COUNTRY=US
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 while [ $# -gt 0 ]; do
@@ -32,7 +36,9 @@ while [ $# -gt 0 ]; do
     --hotspot) HOTSPOT_SSID="${2:?ssid}"; HOTSPOT_PASS="${3:?password}"; shift 2 ;;
     --zim-dir) ZIM_DIR="${2:?dir}"; shift ;;
     --port) PORT="${2:?port}"; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    --keep-bluetooth) KEEP_BT=yes ;;
+    --wifi-country) COUNTRY="${2:?country}"; shift ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
   shift
@@ -128,49 +134,119 @@ systemctl restart kiwix-library.service
 
 URL="http://localhost"; [ "$PORT" = 80 ] || URL="http://localhost:$PORT"
 
+HOME_DIR=$(getent passwd "$DESK_USER" | cut -d: -f6)
+BROWSER=""
+MODE=pocket
+[ "$KIOSK" = 1 ] && MODE=deck
+
+# ---------------------------------------------------------------- radios --
+echo "==> Radio controls (Wi-Fi, hotspot, Bluetooth)"
+install -m 755 -o root -g root "$HERE/launcher/deck-ctl" /usr/local/sbin/deck-ctl
+if command -v raspi-config >/dev/null; then raspi-config nonint do_wifi_country "$COUNTRY" || true; fi
+
+HOTSPOT_NOTE=""
+if command -v nmcli >/dev/null; then
+  # Old name used by earlier versions of this script.
+  nmcli connection delete library-hotspot >/dev/null 2>&1 || true
+  if [ "$MODE" = deck ] && [ -z "$HOTSPOT_SSID" ] && ! nmcli connection show deck-hotspot >/dev/null 2>&1; then
+    HOTSPOT_SSID="Family Library"
+    HOTSPOT_PASS=$(tr -dc 'a-km-z2-9' < /dev/urandom | head -c 10 || true)
+    HOTSPOT_NOTE="(made up for you; the home screen shows it when the hotspot is on)"
+  fi
+  if [ -n "$HOTSPOT_SSID" ]; then
+    echo "==> Phone hotspot \"$HOTSPOT_SSID\""
+    AUTO=no; [ "$MODE" = pocket ] && AUTO=yes
+    nmcli connection delete deck-hotspot >/dev/null 2>&1 || true
+    nmcli connection add type wifi ifname wlan0 con-name deck-hotspot autoconnect "$AUTO" \
+      ssid "$HOTSPOT_SSID" 802-11-wireless.mode ap 802-11-wireless.band bg \
+      ipv4.method shared ipv4.addresses 10.42.0.1/24 \
+      wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$HOTSPOT_PASS" \
+      connection.autoconnect-priority 100 >/dev/null
+  fi
+else
+  echo "    NetworkManager not found (needs Raspberry Pi OS Bookworm or newer): no hotspot or Wi-Fi controls."
+fi
+
 if [ "$KIOSK" = 1 ]; then
-  echo "==> Start the library full-screen when the desktop starts"
   BROWSER=$(command -v chromium || command -v chromium-browser || true)
   if [ -z "$BROWSER" ]; then
     apt-get install -y -qq chromium >/dev/null 2>&1 || apt-get install -y -qq chromium-browser >/dev/null
     BROWSER=$(command -v chromium || command -v chromium-browser)
   fi
-  HOME_DIR=$(getent passwd "$DESK_USER" | cut -d: -f6)
-  mkdir -p "$HOME_DIR/.config/autostart"
-  # --start-fullscreen (not --kiosk) so F11 still gets you out of full screen.
-  cat > "$HOME_DIR/.config/autostart/offline-library.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Offline Library
-Exec=sh -c 'for i in \$(seq 30); do curl -s -o /dev/null $URL && break; sleep 1; done; exec $BROWSER --start-fullscreen --noerrdialogs --disable-session-crashed-bubble --no-first-run --check-for-update-interval=31536000 $URL'
-X-GNOME-Autostart-enabled=true
-EOF
-  # A desktop icon too, in case the window gets closed.
-  mkdir -p "$HOME_DIR/Desktop"
-  sed 's/^Name=.*/Name=Offline Library/' "$HOME_DIR/.config/autostart/offline-library.desktop" \
-    > "$HOME_DIR/Desktop/offline-library.desktop"
-  chmod +x "$HOME_DIR/Desktop/offline-library.desktop"
-  chown -R "$DESK_USER": "$HOME_DIR/.config/autostart" "$HOME_DIR/Desktop"
-  # Log in to the desktop automatically.
-  if command -v raspi-config >/dev/null; then raspi-config nonint do_boot_behaviour B4 || true; fi
 fi
 
-if [ -n "$HOTSPOT_SSID" ]; then
-  echo "==> Wi-Fi hotspot \"$HOTSPOT_SSID\""
-  if ! command -v nmcli >/dev/null; then
-    echo "NetworkManager not found (needs Raspberry Pi OS Bookworm or newer). Skipping hotspot."
+cat > /etc/deck.conf <<CONF
+# Settings for the deck's radio controls and home screen (written by setup-deck.sh).
+MODE=$MODE
+HOTSPOT_CON=deck-hotspot
+KEEP_BLUETOOTH=$KEEP_BT
+BROWSER=$BROWSER
+CONF
+
+# At every startup: deck = Wi-Fi, hotspot and Bluetooth off; pocket = Bluetooth off.
+cat > /etc/systemd/system/deck-boot.service <<UNIT
+[Unit]
+Description=Switch radios off at startup to save battery
+After=NetworkManager.service bluetooth.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/deck-ctl boot
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable deck-boot.service >/dev/null
+
+# ----------------------------------------------------------- home screen --
+if [ "$KIOSK" = 1 ]; then
+  echo "==> Deck home screen"
+  mkdir -p /opt/deck
+  install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" /opt/deck/
+  install -m 755 "$HERE/launcher/deck-home" /usr/local/bin/deck-home
+
+  # The home screen may run deck-ctl (and only deck-ctl) as root without a password.
+  SUDOERS=$(mktemp)
+  echo "$DESK_USER ALL=(root) NOPASSWD: /usr/local/sbin/deck-ctl" > "$SUDOERS"
+  if visudo -cf "$SUDOERS" >/dev/null; then
+    install -m 440 -o root -g root "$SUDOERS" /etc/sudoers.d/deck-ctl
   else
-    command -v raspi-config >/dev/null && raspi-config nonint do_wifi_country US || true
-    nmcli connection delete library-hotspot >/dev/null 2>&1 || true
-    nmcli connection add type wifi ifname wlan0 con-name library-hotspot autoconnect yes \
-      ssid "$HOTSPOT_SSID" 802-11-wireless.mode ap 802-11-wireless.band bg \
-      ipv4.method shared ipv4.addresses 10.42.0.1/24 \
-      wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$HOTSPOT_PASS" \
-      connection.autoconnect-priority 100 >/dev/null
-    echo "    The hotspot starts on the next reboot."
-    echo "    NOTE: while it is on, the Pi's Wi-Fi is used for the hotspot, so it can't join"
-    echo "    your home Wi-Fi at the same time. To turn it off:  sudo nmcli connection delete library-hotspot"
+    echo "    WARNING: couldn't add the sudo rule; the connection switches won't work."
   fi
+  rm -f "$SUDOERS"
+
+  # Earlier versions opened the library itself at login.
+  rm -f "$HOME_DIR/.config/autostart/offline-library.desktop" "$HOME_DIR/Desktop/offline-library.desktop"
+  mkdir -p "$HOME_DIR/.config/autostart" "$HOME_DIR/Desktop"
+  cat > "$HOME_DIR/.config/autostart/deck-home.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Deck Home
+Exec=/usr/local/bin/deck-home
+X-GNOME-Autostart-enabled=true
+ENTRY
+  # Desktop icons to get back to the home screen, or open the library in a window.
+  cat > "$HOME_DIR/Desktop/deck-home.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Deck Home
+Comment=Back to the deck's home screen
+Icon=go-home
+Exec=/usr/local/bin/deck-home
+ENTRY
+  cat > "$HOME_DIR/Desktop/family-wiki.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Offline Family Wiki
+Icon=accessories-dictionary
+Exec=$BROWSER --new-window $URL
+ENTRY
+  chmod +x "$HOME_DIR/Desktop/deck-home.desktop" "$HOME_DIR/Desktop/family-wiki.desktop"
+  chown -R "$DESK_USER": "$HOME_DIR/.config/autostart" "$HOME_DIR/Desktop"
+  # Log in to the desktop automatically (the home screen opens on top of it).
+  if command -v raspi-config >/dev/null; then raspi-config nonint do_boot_behaviour B4 || true; fi
 fi
 
 HOST=$(hostname)
@@ -179,6 +255,19 @@ echo "All set."
 echo "  Put .zim files in:   $ZIM_DIR"
 echo "  On this Pi:          $URL"
 echo "  From other devices:  http://$HOST.local$( [ "$PORT" = 80 ] || echo ":$PORT")"
-[ -n "$HOTSPOT_SSID" ] && echo "  On the hotspot:      join \"$HOTSPOT_SSID\", then open http://10.42.0.1"
-[ "$KIOSK" = 1 ] && echo "  Reboot to start the library full-screen:  sudo reboot"
+if [ -n "$HOTSPOT_SSID" ]; then
+  echo "  Phone hotspot:       \"$HOTSPOT_SSID\", password: $HOTSPOT_PASS $HOTSPOT_NOTE"
+  echo "                       phones open http://10.42.0.1"
+fi
+if [ "$KIOSK" = 1 ]; then
+  echo
+  echo "  After a reboot the deck opens its home screen, with Wi-Fi, the hotspot and"
+  echo "  Bluetooth OFF. Switch them on from the home screen when you need them."
+  echo "  NOTE: if you're connected over Wi-Fi/SSH right now, you'll lose that connection"
+  echo "  after rebooting until Wi-Fi is switched on at the deck (Ethernet keeps working)."
+  echo "  Reboot now:  sudo reboot"
+elif [ -n "$HOTSPOT_SSID" ]; then
+  echo "  The hotspot starts on the next reboot (it uses the Wi-Fi, so the Pi leaves"
+  echo "  your home Wi-Fi). Reboot now:  sudo reboot"
+fi
 exit 0
