@@ -14,7 +14,7 @@ set -u
 
 KIND="${1:-update}"
 STATE=/var/lib/cyberdeck
-REPO_URL="https://github.com/brazos23/cyberdeck.git"
+REPO_URL="https://github.com/brazos23/offline_fam_wiki.git"
 SRC=/opt/cyberdeck
 ZIMS=/srv/library/zims
 LOG="$STATE/$KIND.log"
