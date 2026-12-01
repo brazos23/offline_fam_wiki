@@ -217,6 +217,11 @@ Print this section and keep it with the deck.
   WireGuard, copy your `.conf` file to the Pi, then run
   `sudo nmcli connection import type wireguard file wg0.conf`. The VPN switch then
   shows it. It only connects when the deck has internet.
+- **Look:** setup also gives the Pi desktop the home screen's cream-and-campfire
+  wallpaper (`deck/theme/wallpaper.png`) and colors Chromium to match. Chromium's Home
+  button and new tabs open the Family Wiki. The browser settings are in
+  `deck/theme/chromium-policy.json`; change `BrowserThemeColor` to, for example,
+  `#4c663b` for a green browser frame.
 - **Change the hotspot name or password:** run setup again with
   `--hotspot "New name" "new-password"`.
 - **Home screen doesn't appear:** open the Desktop and double-click **Deck Home**. If

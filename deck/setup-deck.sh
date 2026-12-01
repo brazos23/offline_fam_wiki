@@ -251,6 +251,33 @@ Exec=$BROWSER --new-window $URL
 ENTRY
   chmod +x "$HOME_DIR/Desktop/deck-home.desktop" "$HOME_DIR/Desktop/family-wiki.desktop"
   chown -R "$DESK_USER": "$HOME_DIR/.config/autostart" "$HOME_DIR/Desktop"
+  # ---- Look: desktop wallpaper and Chromium colours match the home screen ----
+  echo "==> Desktop wallpaper and browser colours"
+  install -D -m 644 "$HERE/theme/wallpaper.png" /usr/share/deck/wallpaper.png
+  # Chromium reads policies from either folder depending on the package name.
+  for d in /etc/chromium/policies/managed /etc/chromium-browser/policies/managed; do
+    install -D -m 644 "$HERE/theme/chromium-policy.json" "$d/deck-theme.json"
+  done
+  # The Pi desktop (pcmanfm) keeps one settings file per screen; set every one we
+  # can find, plus the usual names for HDMI and the 7" display.
+  set_desktop_key() {  # file key value
+    if grep -q "^$2=" "$1"; then sed -i "s|^$2=.*|$2=$3|" "$1"; else echo "$2=$3" >> "$1"; fi
+  }
+  for prof in LXDE-pi LXDE; do
+    dir="$HOME_DIR/.config/pcmanfm/$prof"
+    mkdir -p "$dir"
+    for f in "$dir"/desktop-items-*.conf "$dir/desktop-items-0.conf" "$dir/desktop-items-HDMI-A-1.conf" \
+             "$dir/desktop-items-HDMI-A-2.conf" "$dir/desktop-items-DSI-1.conf"; do
+      [ -e "$f" ] || printf '[*]\n' > "$f"
+      set_desktop_key "$f" wallpaper_mode crop
+      set_desktop_key "$f" wallpaper /usr/share/deck/wallpaper.png
+      set_desktop_key "$f" desktop_bg '#f3ead7'
+      set_desktop_key "$f" desktop_fg '#1d1d1b'
+      set_desktop_key "$f" desktop_shadow '#f3ead7'
+    done
+  done
+  chown -R "$DESK_USER": "$HOME_DIR/.config/pcmanfm"
+
   # Log in to the desktop automatically (the home screen opens on top of it).
   if command -v raspi-config >/dev/null; then raspi-config nonint do_boot_behaviour B4 || true; fi
 fi
