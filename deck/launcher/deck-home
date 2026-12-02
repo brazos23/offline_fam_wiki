@@ -3,6 +3,14 @@
 # Runs at login (autostart) and from the "Deck Home" icon on the desktop.
 set -u
 
+# Never cover Raspberry Pi's first-start welcome wizard (it runs before any user
+# account exists, for example when Imager's settings weren't used).
+case "$(id -un)" in
+  rpi-first-boot-wizard|rpi-first-boot*) exit 0 ;;
+esac
+[ -e /run/firstboot-wizard ] && exit 0
+pgrep -x piwiz >/dev/null 2>&1 && exit 0
+
 CONF=/etc/deck.conf
 BROWSER=$(sed -n 's/^BROWSER=//p' "$CONF" 2>/dev/null | tr -d '"')
 [ -n "$BROWSER" ] || BROWSER=$(command -v chromium || command -v chromium-browser)
