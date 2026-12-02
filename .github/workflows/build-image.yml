@@ -34,7 +34,7 @@ jobs:
 
       - name: Build the image (pi-gen)
         id: build
-        uses: usimd/pi-gen-action@v1
+        uses: usimd/pi-gen-action@v2.0.1
         with:
           image-name: offline-family-wiki
           pi-gen-version: arm64
