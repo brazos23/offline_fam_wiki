@@ -29,19 +29,24 @@ What's in this folder:
 
 Instead of steps 2–5, you can burn a ready-made image that sets itself up.
 
-1. **Get the image.** Open this repository's **Releases** page on GitHub and download
-   the newest `offline-family-wiki…cyberdeck.img.xz`. If there's no release yet, see
-   "Making a new image" below.
-2. **Burn it with Raspberry Pi Imager:**
-   - **Device:** your Pi model.
-   - **Operating system:** scroll to the bottom and choose **Use custom**, then pick
-     the downloaded file.
-   - **Storage:** a USB stick or SSD for the Pi 3B+ (128 GB or more), or a microSD
-     card for the Pi Zero 2 W.
-   - When asked about **OS customisation**, choose **Edit settings** and set:
-     - a username and password
+1. **Point Raspberry Pi Imager at the deck** (once, on each computer). Use Imager 2.x,
+   the newest from raspberrypi.com:
+   - Open **App Options → Content Repository → Use custom URL**, paste
+     `https://github.com/brazos23/offline_fam_wiki/releases/latest/download/offline-family-wiki.rpi-imager-manifest`
+     and click **Apply & Restart**.
+   - This makes **Offline Family Wiki deck** appear in Imager's OS list, with the
+     full settings screen. Imager downloads the newest image itself.
+   - Picking the image file with **Use custom** does *not* work: Imager then shows no
+     settings, and the deck starts with no username, no password and no SSH.
+2. **Burn it:**
+   - **Device:** your Pi model. Choose Raspberry Pi 3 for the Pi 3B, 3B+ and Zero 2 W.
+   - **Operating system:** **Offline Family Wiki deck**.
+   - **Storage:** a microSD card (128 GB or more), or a USB stick or SSD for a Pi 3B+.
+   - **Customisation** (Imager requires a username and password for this image):
+     - username and password
      - **your Wi-Fi** name and password, plus the Wi-Fi country
-     - your time zone
+     - time zone
+     - **SSH**, if you want to log in from another computer
 3. **Start the Pi** with the stick plugged in. The Pi 3B+ boots from USB with no card
    inserted. The home screen shows **Setting up your deck**, which:
    - waits for internet (Ethernet works too)
@@ -69,7 +74,7 @@ workflow in `.github/workflows/build-image.yml`. It takes about 1–2 hours.
 - Or open **Actions → Build deck image → Run workflow**, and the image is attached to
   that run for 7 days.
 
-The image is 64-bit Raspberry Pi OS with desktop, and works on the Pi 3B+, Pi Zero 2 W,
+The image is 64-bit Raspberry Pi OS with desktop, and works on the Pi 3B, 3B+, Zero 2 W,
 Pi 4 and Pi 5.
 
 ## 1. What you need

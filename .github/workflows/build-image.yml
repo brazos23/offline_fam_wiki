@@ -61,11 +61,34 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Attach the image to the release
+      # Raspberry Pi Imager only shows its settings screen (username, password,
+      # Wi-Fi, SSH) for images described by a manifest like this one.
+      - name: Make the Raspberry Pi Imager manifest
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          IMAGE: ${{ steps.build.outputs.image-path }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          name=$(basename "$IMAGE")
+          python3 deck/image/make-imager-manifest.py "$IMAGE" \
+            "https://github.com/$REPO/releases/download/$TAG/$name" \
+            "https://raw.githubusercontent.com/$REPO/main/deck/theme/icon.png" \
+            > offline-family-wiki.rpi-imager-manifest
+          cat offline-family-wiki.rpi-imager-manifest
+
+      - name: Attach the image and manifest to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.build.outputs.image-path }}
+          files: |
+            ${{ steps.build.outputs.image-path }}
+            offline-family-wiki.rpi-imager-manifest
           body: |
             Ready-to-burn image of the Offline Family Wiki deck (64-bit Raspberry Pi OS with desktop).
-            Works on Pi 3B+, Pi Zero 2 W, Pi 4 and Pi 5. See the README section "Ready-made image".
+            Works on Pi 3B, 3B+, Pi Zero 2 W, Pi 4 and Pi 5.
+
+            **Burn it with Raspberry Pi Imager's settings** (username, password, Wi-Fi, SSH):
+            in Imager open **App Options → Content Repository → Use custom URL** and paste
+            `https://github.com/${{ github.repository }}/releases/latest/download/offline-family-wiki.rpi-imager-manifest`
+            then choose **Offline Family Wiki deck** in the OS list. See the README.
