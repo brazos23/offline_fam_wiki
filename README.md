@@ -280,6 +280,11 @@ Print this section and keep it with the deck.
   the switches say "Controls unavailable", run setup again.
 - **Changed the home page** (`deck/home/index.html`)? Run setup again, or copy the
   file to `/srv/library/home/` and run `sudo systemctl restart kiwix-library`.
+- **Checking a deck with no screen:** open **http://library.local** on any computer.
+  While setup or an update is running, a box at the top of the library page shows
+  the current step and download progress.
+- **PDFs inside some collections** (for example the post-disaster guides) used to say
+  "blocked by Chrome". The deck's web front (nginx, in front of Kiwix) now fixes that.
 - **A collection doesn't show up:** run `sudo systemctl restart kiwix-library`, then
   `journalctl -u kiwix-library -n 30` to see why.
 - **Wi-Fi country** is US unless you add `--wifi-country GB` (or your country's

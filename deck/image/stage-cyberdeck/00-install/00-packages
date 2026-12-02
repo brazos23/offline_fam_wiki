@@ -3,3 +3,4 @@ python3-qrcode
 avahi-daemon
 git
 curl
+nginx

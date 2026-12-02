@@ -50,6 +50,13 @@
   .bar { display:flex; justify-content:space-between; align-items:center; margin: 0 0 1rem; color:var(--muted); }
   .linkbtn { background:none; color:var(--accent); border:2px solid var(--accent); font-size:1rem; padding:.5rem 1rem; }
   .hidden { display:none !important; }
+  .deckstatus { max-width: 44rem; margin: 0 auto 1.6rem; padding: .7rem 1rem; border-radius: 14px;
+                background: var(--card); border: 2px solid var(--accent); font-size: .9rem; line-height: 1.4; }
+  .deckstatus.err { border-color: #8a3b12; }
+  .deckstatus b { color: var(--accent); }
+  .deckstatus.err b { color: #8a3b12; }
+  .deckstatus .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: .5rem; }
+  .deckstatus .bar div { height: 100%; width: 0; background: var(--accent); }
   .deckhome { position:fixed; top:1rem; left:1rem; padding:.55rem 1rem; border-radius:12px; background:var(--card);
               border:2px solid var(--line); color:var(--fg); text-decoration:none; font-size:.95rem; font-weight:600; }
   .deckhome:hover, .deckhome:focus { border-color:var(--accent); outline:none; }
@@ -92,6 +99,11 @@
   <h1 id="name">Offline Family Wiki</h1>
   <p class="sub">Works without internet. Type what you want to know.</p>
 
+  <div class="deckstatus hidden" id="deckstatus" role="status">
+    <div><b id="ds-step"></b> <span id="ds-detail"></span></div>
+    <div class="bar hidden" id="ds-barbox"><div id="ds-bar"></div></div>
+  </div>
+
   <form action="/search" method="get" role="search" id="searchform">
     <input type="search" name="pattern" placeholder="e.g. purify water, splint, bowline knot" autofocus required>
     <button type="submit">Search</button>
@@ -127,6 +139,40 @@
   if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
     document.getElementById("deckhome").classList.remove("hidden");
   }
+
+  // ---- Deck setup / update progress (shown on any device) ----------------
+  var NICE = { "zimgit-post-disaster_en": "Survival guides", "mdwiki_en_all_maxi": "Medical encyclopedia",
+               "wikipedia_en_simple_all_maxi": "Simple English Wikipedia", "wikipedia_en_all_nopic": "Wikipedia",
+               "wikipedia_en_all_maxi": "Wikipedia (with pictures)" };
+  function niceFile(f) {
+    var n = (f || "").replace(/_\d{4}-\d{2}\.zim$/, "");
+    return NICE[n] || n.replace(/_/g, " ");
+  }
+  function getJSON(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  function deckStatus() {
+    Promise.all([getJSON("/deck/status.json"), getJSON("/deck/download.json")]).then(function (res) {
+      var st = res[0], dl = res[1], box = document.getElementById("deckstatus");
+      var show = st && (st.state === "running" || st.state === "error");
+      box.classList.toggle("hidden", !show);
+      if (!show) return;
+      box.classList.toggle("err", st.state === "error");
+      var label = st.kind === "update" ? "Updating" : "Deck setup";
+      document.getElementById("ds-step").textContent = label + ": " + st.step;
+      var detail = st.detail || "", pct = null;
+      if (st.state === "running" && dl && dl.state === "downloading" && dl.total) {
+        pct = Math.min(100, dl.done / dl.total * 100);
+        detail = niceFile(dl.file) + " · " + (dl.done / 1e9).toFixed(1) + " of " + (dl.total / 1e9).toFixed(1) +
+                 " GB (" + Math.round(pct) + "%). Collections appear here as they finish.";
+      }
+      document.getElementById("ds-detail").textContent = detail;
+      document.getElementById("ds-barbox").classList.toggle("hidden", pct === null);
+      if (pct !== null) document.getElementById("ds-bar").style.width = pct.toFixed(1) + "%";
+    });
+  }
+  deckStatus(); setInterval(deckStatus, 10000);
 
   // ---- Search every collection at once -----------------------------------
   // Results are shown here; each one opens inside Kiwix's viewer so the

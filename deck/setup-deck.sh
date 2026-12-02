@@ -56,7 +56,7 @@ chown "$DESK_USER": "$ZIM_DIR" || true
 
 echo "==> Installing Kiwix"
 apt-get update -qq
-apt-get install -y -qq kiwix-tools avahi-daemon >/dev/null
+apt-get install -y -qq kiwix-tools avahi-daemon nginx >/dev/null
 
 echo "==> Home page"
 install -m 644 "$HERE/home/index.html" "$LIB/home/index.html"
@@ -88,7 +88,7 @@ chmod 755 /usr/local/bin/library-refresh
 /usr/local/bin/library-refresh
 
 THREADS=$(nproc)
-echo "==> Library web server (port $PORT)"
+echo "==> Library server (Kiwix, behind nginx on port $PORT)"
 cat > /etc/systemd/system/kiwix-library.service <<EOF
 [Unit]
 Description=Offline library (kiwix-serve)
@@ -97,7 +97,7 @@ RequiresMountsFor=$ZIM_DIR
 
 [Service]
 ExecStartPre=/usr/local/bin/library-refresh
-ExecStart=/usr/bin/kiwix-serve --library $LIB/library.xml --monitorLibrary --customIndex $LIB/home/index.html --port $PORT --threads $THREADS
+ExecStart=/usr/bin/kiwix-serve --library $LIB/library.xml --monitorLibrary --customIndex $LIB/home/index.html --address 127.0.0.1 --port 8080 --threads $THREADS
 Restart=always
 RestartSec=3
 Nice=-5
@@ -131,6 +131,22 @@ EOF
 systemctl daemon-reload
 systemctl enable --now kiwix-library.service library-refresh.path >/dev/null
 systemctl restart kiwix-library.service
+
+# nginx answers on the public port and passes requests to Kiwix. It fixes PDFs
+# that some collections embed in their pages (Chrome blocks them otherwise) and
+# shares setup/update progress so the library page can show it on any device.
+echo "==> Web front (nginx, port $PORT)"
+install -d -m 755 /var/lib/cyberdeck
+install -m 644 "$HERE/web/deck-csp-map.conf" /etc/nginx/conf.d/deck-csp-map.conf
+sed "s|@PORT@|$PORT|g" "$HERE/web/deck-site.conf" > /etc/nginx/sites-available/deck
+ln -sf /etc/nginx/sites-available/deck /etc/nginx/sites-enabled/deck
+rm -f /etc/nginx/sites-enabled/default
+if nginx -t >/dev/null 2>&1; then
+  systemctl enable nginx >/dev/null 2>&1 || true
+  systemctl restart nginx
+else
+  echo "    WARNING: nginx configuration problem:"; nginx -t
+fi
 
 URL="http://localhost"; [ "$PORT" = 80 ] || URL="http://localhost:$PORT"
 
