@@ -138,6 +138,7 @@
   .upd { margin-top:.5rem; padding:.45rem .9rem; border-radius:10px; border:2px solid var(--accent);
          background:var(--card); color:var(--accent); font-weight:600; font-size:.85rem; }
   .upd:disabled { opacity:.5; }
+  a.upd { display:inline-block; text-decoration:none; margin-left:.3rem; }
 
   /* First-time setup screen and the progress banner */
   .setup { position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center;
@@ -229,6 +230,7 @@
       <b id="deckname">Offline Family Wiki</b>
       <div class="net" id="net">Checking connections…</div>
       <button class="upd" id="update" type="button" title="Newest deck software and collections (needs internet)">Update</button>
+      <a class="upd" id="collections" href="/collections" title="Choose which collections are on the deck">Collections</a>
     </div>
   </header>
 

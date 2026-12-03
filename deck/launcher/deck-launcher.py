@@ -15,14 +15,53 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]   # get_zims.py (the catalog): next to this file on the deck, one up in the repo
 PORT = 8088
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 KIOSK_DIR = os.path.expanduser("~/.config/deck-kiosk")
 STATE_DIR = os.environ.get("DECK_STATE", "/var/lib/cyberdeck")
+ZIM_DIR = os.environ.get("DECK_ZIMS", "/srv/library/zims")
+LIBRARY_XML = os.environ.get("DECK_LIBRARY_XML", "/srv/library/library.xml")
+ZIM_RE = re.compile(r"^(.+)_(\d{4}-\d{2})\.zim$")
+
+
+def installed_collections():
+    """Collections on the deck: file, catalog name, title (from Kiwix's list), size."""
+    titles = {}
+    try:
+        import xml.etree.ElementTree as ET
+        for b in ET.parse(LIBRARY_XML).getroot().iter("book"):
+            titles[os.path.basename(b.get("path", ""))] = b.get("title") or ""
+    except Exception:
+        pass
+    out = []
+    try:
+        files = sorted(os.listdir(ZIM_DIR))
+    except OSError:
+        files = []
+    for f in files:
+        if not f.endswith(".zim"):
+            continue
+        m = ZIM_RE.match(f)
+        try:
+            size = os.path.getsize(os.path.join(ZIM_DIR, f))
+        except OSError:
+            continue
+        out.append({"file": f, "name": m.group(1) if m else f[:-4], "title": titles.get(f) or (m.group(1) if m else f),
+                    "size": size, "date": m.group(2) if m else ""})
+    return out
+
+
+def free_bytes():
+    try:
+        return shutil.disk_usage(ZIM_DIR).free
+    except OSError:
+        return 0
 
 
 def read_json(path):
@@ -151,6 +190,31 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(os.path.join(HERE, "launcher.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
+        if path == "/collections":
+            with open(os.path.join(HERE, "collections.html"), "rb") as f:
+                return self.send(200, f.read(), "text/html; charset=utf-8")
+        if path == "/api/collections":
+            return self.send(200, {
+                "installed": installed_collections(), "free": free_bytes(),
+                "job": {"status": read_json(os.path.join(STATE_DIR, "collections.json")),
+                        "download": read_json(os.path.join(STATE_DIR, "collections-dl.json"))}})
+        if path == "/api/catalog":
+            from urllib.parse import parse_qs
+            qs = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            arg = lambda k, d="": (qs.get(k) or [d])[0][:80]
+            try:
+                import get_zims
+                entries, total = get_zims.catalog_page(q=arg("q"), tag=arg("tag"), category=arg("category"),
+                                                       lang=arg("lang", "eng"), start=int(arg("start", "0") or 0),
+                                                       count=40)
+            except Exception as e:
+                return self.send(200, {"ok": False, "error": "Couldn't reach Kiwix's catalog. Is the deck online? (" +
+                                       str(e)[:80] + ")"})
+            have = {c["name"] for c in installed_collections()}
+            for e in entries:
+                e["installed"] = e["name"] in have
+                e.pop("url", None)
+            return self.send(200, {"ok": True, "total": total, "entries": entries})
         if path == "/api/setup":
             return self.send(200, setup_info())
         if path == "/api/ping":
@@ -217,6 +281,17 @@ class Handler(BaseHTTPRequestHandler):
                 close_kiosk()
                 return
             return self.send(400, {"ok": False, "error": "unknown app"})
+
+        if path == "/api/collections/get":
+            names = body.get("names")
+            if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+                return self.send(400, {"ok": False, "error": "Choose at least one collection."})
+            return self.send(200, ctl("collections-get", *names[:60], timeout=30))
+        if path == "/api/collections/remove":
+            f = body.get("file")
+            if not isinstance(f, str):
+                return self.send(400, {"ok": False, "error": "bad request"})
+            return self.send(200, ctl("collections-remove", f, timeout=30))
 
         if path == "/api/update":
             return self.send(200, ctl("update", timeout=30))

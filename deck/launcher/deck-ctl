@@ -11,6 +11,8 @@ rfkill, which Raspberry Pi OS Bookworm and newer ship with.
     deck-ctl wifi|hotspot|relay|bluetooth|vpn on|off
     deck-ctl boot                        run at startup: radios off (deck mode)
     deck-ctl update                      start an update (software + collections)
+    deck-ctl collections-get NAME...     download collections chosen on the deck
+    deck-ctl collections-remove FILE.zim remove a downloaded collection
     deck-ctl poweroff|reboot
 
 Radios:
@@ -20,6 +22,7 @@ Radios:
 """
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -320,6 +323,38 @@ def start_update():
     return "Updating… you can keep using the deck."
 
 
+ZIM_DIR = "/srv/library/zims"
+SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
+
+
+def collections_get(names):
+    """Download collections chosen on the Collections screen, in the background."""
+    if not names:
+        raise Fail("Choose at least one collection.")
+    for n in names:
+        if not SAFE_NAME.match(n):
+            raise Fail("That collection name isn't valid.")
+    if run("systemctl", "is-active", "--quiet", "cyberdeck-collections").returncode == 0:
+        raise Fail("Collections are already downloading. Add more when they finish.")
+    if not run("ip", "route", "show", "default").stdout.strip():
+        raise Fail("Connect to the internet first (Network: Wi-Fi, or Ethernet).")
+    r = run("systemd-run", "--unit=cyberdeck-collections", "--collect", "--quiet", SETUP, "collections", *names)
+    if r.returncode != 0:
+        raise Fail("Couldn't start the download: " + (r.stderr.strip() or r.stdout.strip())[:200])
+    return f"Downloading {len(names)} collection{'s' if len(names) != 1 else ''}."
+
+
+def collections_remove(filename):
+    """Delete one downloaded collection file (the library notices by itself)."""
+    if not SAFE_NAME.match(filename) or not filename.endswith(".zim"):
+        raise Fail("That isn't a collection file.")
+    path = os.path.join(ZIM_DIR, filename)
+    if os.path.dirname(os.path.realpath(path)) != os.path.realpath(ZIM_DIR) or not os.path.isfile(path):
+        raise Fail("That collection isn't on the deck.")
+    os.remove(path)
+    return "Removed."
+
+
 def bluetooth(on):
     r = run("rfkill", "unblock" if on else "block", "bluetooth")
     if r.returncode != 0:
@@ -378,6 +413,12 @@ def main(argv):
             return 0
         if argv == ["boot"]:
             boot()
+            return 0
+        if argv and argv[0] == "collections-get":
+            print(json.dumps({"ok": True, "note": collections_get(argv[1:])}))
+            return 0
+        if len(argv) == 2 and argv[0] == "collections-remove":
+            print(json.dumps({"ok": True, "note": collections_remove(argv[1])}))
             return 0
         if argv == ["update"]:
             print(json.dumps({"ok": True, "note": start_update()}))

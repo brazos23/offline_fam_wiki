@@ -253,7 +253,7 @@ if [ "$KIOSK" = 1 ]; then
   # Makes the QR codes phones scan to join the hotspot (optional: text is shown without it).
   apt-get install -y -qq python3-qrcode >/dev/null || echo "    (couldn't install python3-qrcode: no QR codes, text only)"
   mkdir -p /opt/deck
-  install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" /opt/deck/
+  install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" "$HERE/launcher/collections.html" "$HERE/get_zims.py" /opt/deck/
   install -m 755 "$HERE/launcher/deck-home" /usr/local/bin/deck-home
   # The home screen's Update button (newest deck software + collections).
   install -m 755 "$HERE/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-setup

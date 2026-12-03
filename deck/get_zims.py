@@ -75,10 +75,7 @@ ALTERNATES = {
 }
 
 
-def fetch_entries(**params):
-    url = CATALOG + "/catalog/v2/entries?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-        root = ET.fromstring(r.read())
+def parse_entries(root):
     out = []
     for e in root.iter(ATOM + "entry"):
         flavour = (e.findtext(ATOM + "flavour") or "").strip()
@@ -88,14 +85,42 @@ def fetch_entries(**params):
                 "summary": (e.findtext(ATOM + "summary") or "").strip(),
                 "updated": (e.findtext(ATOM + "updated") or "")[:10],
                 "lang": (e.findtext(ATOM + "language") or "").strip(),
-                "url": None, "size": 0}
+                "category": (e.findtext(ATOM + "category") or "").strip(),
+                "tags": [t for t in (e.findtext(ATOM + "tags") or "").split(";") if t and not t.startswith("_")],
+                "flavour": flavour, "icon": None, "url": None, "size": 0}
         for l in e.iter(ATOM + "link"):
-            if "acquisition" in (l.get("rel") or "") and l.get("href"):
-                href = urllib.parse.urljoin(CATALOG + "/", l.get("href"))
+            rel, href = l.get("rel") or "", l.get("href")
+            if not href:
+                continue
+            if "acquisition" in rel:
+                href = urllib.parse.urljoin(CATALOG + "/", href)
                 item["url"] = href[:-6] if href.endswith(".meta4") else href
                 item["size"] = int(l.get("length") or 0)
+            elif "thumbnail" in rel:
+                item["icon"] = urllib.parse.urljoin(CATALOG + "/", href)
         out.append(item)
     return out
+
+
+def fetch_entries(**params):
+    url = CATALOG + "/catalog/v2/entries?" + urllib.parse.urlencode(params)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        root = ET.fromstring(r.read())
+    return parse_entries(root)
+
+
+def catalog_page(q="", tag="", category="", lang="eng", start=0, count=40):
+    """One page of Kiwix's catalog for the deck's Collections screen: (entries, total)."""
+    params = {"count": count, "start": start}
+    for k, v in (("q", q), ("tag", tag), ("category", category), ("lang", lang)):
+        if v:
+            params[k] = v
+    url = CATALOG + "/catalog/v2/entries?" + urllib.parse.urlencode(params)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        root = ET.fromstring(r.read())
+    total = root.findtext("{http://a9.com/-/spec/opensearch/1.1/}totalResults")
+    entries = [e for e in parse_entries(root) if e["url"]]
+    return entries, int(total) if total and total.isdigit() else len(entries)
 
 
 def newest(name):

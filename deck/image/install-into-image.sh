@@ -8,7 +8,7 @@ SRC=/opt/cyberdeck
 install -m 755 "$SRC/deck/launcher/deck-ctl" /usr/local/sbin/deck-ctl
 install -m 755 "$SRC/deck/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-setup
 install -d /opt/deck
-install -m 644 "$SRC/deck/launcher/deck-launcher.py" "$SRC/deck/launcher/launcher.html" /opt/deck/
+install -m 644 "$SRC/deck/launcher/deck-launcher.py" "$SRC/deck/launcher/launcher.html" "$SRC/deck/launcher/collections.html" "$SRC/deck/get_zims.py" /opt/deck/
 install -m 755 "$SRC/deck/launcher/deck-home" /usr/local/bin/deck-home
 
 # First start: set up from the internet (see deck/firstboot/cyberdeck-setup).

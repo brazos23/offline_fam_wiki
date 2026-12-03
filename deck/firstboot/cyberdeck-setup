@@ -4,6 +4,9 @@
 #   cyberdeck-setup firstboot   run once by the ready-made image's first start:
 #                               waits for internet, gets the latest deck software,
 #                               installs it, downloads the starter collections
+#   cyberdeck-setup collections NAME...
+#                               download collections chosen on the deck's
+#                               Collections screen (its own progress files)
 #   cyberdeck-setup update      run from the home screen's Update button:
 #                               newest deck software + newer versions of the
 #                               collections already on the deck
@@ -13,6 +16,7 @@
 set -u
 
 KIND="${1:-update}"
+[ $# -gt 0 ] && shift
 STATE=/var/lib/cyberdeck
 REPO_URL="https://github.com/brazos23/offline_fam_wiki.git"
 SRC=/opt/cyberdeck
@@ -23,18 +27,44 @@ chmod 755 "$STATE"
 exec >>"$LOG" 2>&1
 echo "=== $(date) cyberdeck-setup $KIND"
 
+STATUS_FILE="$STATE/status.json"
+DL_FILE="$STATE/download.json"
+if [ "$KIND" = collections ]; then
+  STATUS_FILE="$STATE/collections.json"
+  DL_FILE="$STATE/collections-dl.json"
+fi
+
 status() {  # step detail [running|done|error]
   python3 -I -c '
 import json, sys, time
 path, kind, step, detail, state = sys.argv[1:6]
 json.dump({"kind": kind, "step": step, "detail": detail, "state": state, "time": int(time.time())},
           open(path + ".tmp", "w"))
-' "$STATE/status.json" "$KIND" "$1" "${2:-}" "${3:-running}" && mv -f "$STATE/status.json.tmp" "$STATE/status.json"
-  chmod 644 "$STATE/status.json" 2>/dev/null || true
+ ' "$STATUS_FILE" "$KIND" "$1" "${2:-}" "${3:-running}" && mv -f "$STATUS_FILE.tmp" "$STATUS_FILE"
+  chmod 644 "$STATUS_FILE" 2>/dev/null || true
   echo "--- [$KIND] $1 ${2:-}"
 }
 
 online() { curl -sfI --max-time 10 https://github.com >/dev/null; }
+
+# ---- collections chosen on the Collections screen ------------------------
+if [ "$KIND" = collections ]; then
+  if ! online; then
+    status "No internet" "Connect to the internet (Network: Wi-Fi, or Ethernet), then try again." error
+    exit 1
+  fi
+  status "Downloading collections" "$# chosen on the deck. Each appears in the library as soon as it finishes."
+  GETZIMS="$SRC/deck/get_zims.py"
+  [ -f "$GETZIMS" ] || GETZIMS=/opt/deck/get_zims.py
+  if python3 -I "$GETZIMS" --progress "$DL_FILE" get "$@" -o "$ZIMS"; then
+    status "Collections added" "Everything you chose is downloaded." done
+  else
+    status "Some collections didn't finish" "Choose them again to continue where they stopped." error
+  fi
+  chmod 644 "$DL_FILE" 2>/dev/null || true
+  chown -R "$(getent passwd 1000 | cut -d: -f1)": "$ZIMS" 2>/dev/null || true
+  exit 0
+fi
 
 # ---- 1. internet ---------------------------------------------------------
 if [ "$KIND" = firstboot ]; then
@@ -75,7 +105,7 @@ fi
 # ---- 4. collections ------------------------------------------------------
 if [ "$KIND" = firstboot ]; then
   status "Downloading collections" "Survival guides, medical encyclopedia, Wikipedia. Wikipedia is large, so this can take hours. The library already works for anything finished."
-  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" get starter prepper -o "$ZIMS"
+  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" get starter -o "$ZIMS"
 else
   status "Downloading newer collections" "Only collections that have a newer version are downloaded."
   python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" update -o "$ZIMS"

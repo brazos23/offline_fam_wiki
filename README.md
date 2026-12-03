@@ -159,13 +159,18 @@ The **starter set** is:
 - Simple English Wikipedia (easy reading for the kids)
 - full English Wikipedia without pictures (the big one, roughly 50+ GB)
 
-The **prepper** group, fetched by title (first-time setup downloads it too): USDA Guide
-to Home Canning, The Guide to Online Anonymity, A Library of Knots, S2 Underground,
-Ready.gov, iFixit in English, Medical Library, Food for Preppers, Incognito Cat,
-Restarters, Water Treatment Library, The OpSec Bible, Urban Prepper and Rabbit waves.
-Get it on an existing deck with
-`sudo python3 /opt/cyberdeck/deck/get_zims.py get prepper -o /srv/library/zims`.
-Any other collection can be fetched by its exact title, for example `get "title:Ready.gov"`.
+**Choose the rest on the deck: Collections.** Tap **Collections** at the top right of
+the home screen (the deck needs internet):
+- **On this deck** lists every collection with its size; **Remove** frees the space.
+- **Add from Kiwix** browses Kiwix's whole catalog. Search for a word (canning, knots,
+  first aid, radio) or tap a group: **Prepper**, Medicine, Wikipedia, Repair, Q&A, Books,
+  Videos. Tick the ones you want; the bar at the bottom shows the total size against the
+  free space. Tap **Download**. Progress shows at the top of the screen, and each
+  collection appears in the library as soon as it finishes.
+
+From a terminal, the prepper group can still be fetched in one go with
+`sudo python3 /opt/cyberdeck/deck/get_zims.py get prepper -o /srv/library/zims`, and any
+collection by its exact title, for example `get "title:Ready.gov"`.
 
 Other options:
 - Add more by name, for example

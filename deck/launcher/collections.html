@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collections</title>
+<!-- The deck's Collections screen: see what's on the deck (and remove it), browse
+     Kiwix's catalog, tick what you want and download it. Opened from the home screen. -->
+<style>
+  :root { --bg:#f3ead7; --fg:#1d1d1b; --muted:#5a5850; --accent:#4c663b; --on-accent:#fff; --card:#fff;
+          --line:#ddd3bf; --warn:#8a3b12; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  main { max-width: 64rem; margin: 0 auto; padding: 16px 20px 110px; }
+  header { display:flex; align-items:center; gap:14px; margin-bottom: 12px; }
+  header h1 { margin:0; font-size: 1.6rem; flex:1; }
+  .back { padding:.55rem 1rem; border-radius:12px; border:2px solid var(--line); background:var(--card); font-weight:600; cursor:pointer; text-decoration:none; color:var(--fg); }
+  .free { color: var(--muted); font-size:.95rem; }
+  .tabs { display:flex; gap:4px; padding:4px; border-radius:14px; background:#efe6d3; margin-bottom:14px; }
+  .tabs button { flex:1; padding:.65rem; border:0; border-radius:11px; background:transparent; font-weight:600; cursor:pointer; }
+  .tabs button[aria-selected="true"] { background:var(--accent); color:var(--on-accent); box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .job { display:none; background:var(--card); border:2px solid var(--accent); border-radius:14px; padding:10px 14px; margin-bottom:14px; }
+  .job.show { display:block; }
+  .job.err { border-color: var(--warn); }
+  .job b { color: var(--accent); }
+  .job.err b { color: var(--warn); }
+  .bar { height:10px; border-radius:5px; background:#efe6d3; overflow:hidden; margin-top:8px; }
+  .bar div { height:100%; width:0; background:var(--accent); }
+  .row { display:flex; gap:12px; align-items:center; padding:12px 14px; background:var(--card); border:2px solid var(--line);
+         border-radius:14px; margin-bottom:8px; }
+  .row.sel { border-color: var(--accent); }
+  .row img, .row .ph { width:40px; height:40px; border-radius:8px; flex:none; background:#ece5d6; object-fit:cover; }
+  .row .txt { flex:1; min-width:0; }
+  .row b { display:block; font-size:1.02rem; line-height:1.25; }
+  .row .sum { color:var(--muted); font-size:.85rem; line-height:1.3; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .row .meta { color:var(--muted); font-size:.8rem; margin-top:2px; }
+  .row .size { flex:none; font-weight:600; font-size:.95rem; min-width: 5.5rem; text-align:right; }
+  .row input[type=checkbox] { width:26px; height:26px; flex:none; accent-color: var(--accent); }
+  .badge { display:inline-block; padding:1px 8px; border-radius:999px; background:#e5ecdc; color:var(--accent); font-weight:600; font-size:.75rem; margin-left:6px; }
+  .rm { flex:none; padding:.5rem .9rem; border-radius:10px; border:2px solid var(--warn); background:var(--card); color:var(--warn); font-weight:600; cursor:pointer; }
+  .search { display:flex; gap:8px; margin-bottom:10px; }
+  .search input { flex:1; min-width:0; padding:.7rem 1rem; border-radius:12px; border:2px solid var(--accent); background:var(--card); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .chips button { padding:.4rem .9rem; border-radius:999px; border:2px solid var(--line); background:var(--card); cursor:pointer; font-size:.9rem; }
+  .chips button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent); color:var(--on-accent); }
+  .note { color:var(--muted); text-align:center; padding:20px; }
+  .more { display:block; margin: 10px auto; padding:.6rem 1.4rem; border-radius:12px; border:2px solid var(--accent); background:var(--card); color:var(--accent); font-weight:600; cursor:pointer; }
+  .tray { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:2px solid var(--line); box-shadow:0 -4px 14px rgba(0,0,0,.08);
+          display:none; }
+  .tray.show { display:block; }
+  .tray .in { max-width:64rem; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:14px; }
+  .tray .info { flex:1; }
+  .tray .info b { display:block; }
+  .tray .info span { color:var(--muted); font-size:.9rem; }
+  .go { padding:.8rem 1.6rem; border-radius:12px; border:0; background:var(--accent); color:var(--on-accent); font-weight:700; cursor:pointer; }
+  .go:disabled { opacity:.45; cursor:default; }
+  .clear { padding:.8rem 1rem; border-radius:12px; border:2px solid var(--line); background:var(--card); cursor:pointer; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); max-width:90vw; background:#2b2a26; color:#fff; padding:.7rem 1.1rem;
+           border-radius:12px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
+  .toast.show { opacity:1; }
+  .toast.err { background:var(--warn); }
+  .hidden { display:none !important; }
+  dialog { border:0; border-radius:18px; padding:1.4rem; max-width:26rem; width:90vw; box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(30,25,15,.45); }
+  dialog h3 { margin:0 0 .4rem; }
+  dialog p { color:var(--muted); margin:0 0 1rem; }
+  dialog .btns { display:flex; gap:8px; }
+  dialog .btns button { flex:1; padding:.75rem; border-radius:12px; font-weight:600; cursor:pointer; }
+  @media (max-height: 600px) { body { font-size:15px; } main { padding-top: 10px; } .row { padding:8px 10px; } .row .sum { -webkit-line-clamp:1; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="/">← Home</a>
+    <h1>Collections</h1>
+    <span class="free" id="free"></span>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-have" aria-selected="true" type="button">On this deck</button>
+    <button role="tab" id="tab-add" aria-selected="false" type="button">Add from Kiwix</button>
+  </div>
+
+  <div class="job" id="job" role="status"><b id="job-step"></b> <span id="job-detail"></span>
+    <div class="bar hidden" id="job-barbox"><div id="job-bar"></div></div></div>
+
+  <section id="have" role="tabpanel" aria-labelledby="tab-have"></section>
+
+  <section id="add" class="hidden" role="tabpanel" aria-labelledby="tab-add">
+    <form class="search" id="sform" role="search">
+      <label for="q" class="hidden">Search Kiwix's catalog</label>
+      <input id="q" type="search" placeholder="Search Kiwix: canning, knots, first aid, radio…">
+    </form>
+    <div class="chips" id="chips">
+      <button type="button" data-f="" aria-pressed="true">All</button>
+      <button type="button" data-f="tag:prepper" aria-pressed="false">Prepper</button>
+      <button type="button" data-f="q:medicine" aria-pressed="false">Medicine</button>
+      <button type="button" data-f="category:wikipedia" aria-pressed="false">Wikipedia</button>
+      <button type="button" data-f="category:ifixit" aria-pressed="false">Repair</button>
+      <button type="button" data-f="category:stack_exchange" aria-pressed="false">Q&amp;A</button>
+      <button type="button" data-f="category:gutenberg" aria-pressed="false">Books</button>
+      <button type="button" data-f="category:ted" aria-pressed="false">Videos</button>
+    </div>
+    <div id="results"></div>
+    <button class="more hidden" id="more" type="button">Show more</button>
+  </section>
+</main>
+
+<div class="tray" id="tray">
+  <div class="in">
+    <div class="info"><b id="tray-n"></b><span id="tray-s"></span></div>
+    <button class="clear" id="tray-clear" type="button">Clear</button>
+    <button class="go" id="tray-go" type="button">Download</button>
+  </div>
+</div>
+
+<dialog id="rmdlg">
+  <h3 id="rm-h">Remove this collection?</h3>
+  <p id="rm-p"></p>
+  <div class="btns">
+    <button type="button" id="rm-yes" style="border:2px solid #8a3b12;background:#8a3b12;color:#fff">Remove</button>
+    <button type="button" id="rm-no" style="border:2px solid #4c663b;background:#4c663b;color:#fff">Keep it</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="alert"></div>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var free = 0, installed = [], picked = {}, page = { q: "", tag: "", category: "", start: 0 }, jobRunning = false;
+
+  function gb(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB"; }
+  var toastTimer;
+  function toast(m, err) {
+    var t = $("toast"); t.textContent = m; t.className = "toast show" + (err ? " err" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = "toast"; }, err ? 6000 : 3500);
+  }
+  function api(path, body) {
+    var o = body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Deck": "1" }, body: JSON.stringify(body) } : {};
+    return fetch(path, o).then(function (r) { return r.json(); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ---- tabs ----
+  function tab(which) {
+    $("tab-have").setAttribute("aria-selected", which === "have"); $("tab-add").setAttribute("aria-selected", which === "add");
+    $("have").classList.toggle("hidden", which !== "have"); $("add").classList.toggle("hidden", which !== "add");
+    if (which === "add" && !$("results").childNodes.length) search(true);
+  }
+  $("tab-have").onclick = function () { tab("have"); };
+  $("tab-add").onclick = function () { tab("add"); };
+
+  // ---- on this deck ----
+  function renderHave() {
+    var box = $("have"); box.innerHTML = "";
+    if (!installed.length) { box.appendChild(el("p", "note", "No collections yet. Open “Add from Kiwix” to choose some.")); return; }
+    var total = installed.reduce(function (a, c) { return a + c.size; }, 0);
+    box.appendChild(el("p", "note", installed.length + " collections · " + gb(total)));
+    installed.forEach(function (c) {
+      var row = el("div", "row");
+      row.appendChild(el("span", "ph"));
+      var t = el("div", "txt"); t.appendChild(el("b", "", c.title)); t.appendChild(el("div", "meta", c.file));
+      row.appendChild(t);
+      row.appendChild(el("span", "size", gb(c.size)));
+      var rm = el("button", "rm", "Remove"); rm.type = "button";
+      rm.onclick = function () { askRemove(c); };
+      row.appendChild(rm);
+      box.appendChild(row);
+    });
+  }
+  var rmTarget = null;
+  function askRemove(c) {
+    rmTarget = c; $("rm-h").textContent = "Remove " + c.title + "?";
+    $("rm-p").textContent = "This frees " + gb(c.size) + ". You can download it again later when the deck is online.";
+    $("rmdlg").showModal();
+  }
+  $("rm-no").onclick = function () { $("rmdlg").close(); };
+  $("rm-yes").onclick = function () {
+    $("rmdlg").close();
+    api("/api/collections/remove", { file: rmTarget.file }).then(function (r) {
+      if (!r.ok) toast(r.error || "Couldn't remove it.", true); else toast(rmTarget.title + " removed.");
+      refresh();
+    });
+  };
+
+  // ---- job progress ----
+  function renderJob(job) {
+    var st = job && job.status, dl = job && job.download, box = $("job");
+    var show = st && (st.state === "running" || (Date.now() / 1000 - (st.time || 0) < 600));
+    box.classList.toggle("show", !!show);
+    jobRunning = !!(st && st.state === "running");
+    if (!show) return;
+    box.classList.toggle("err", st.state === "error");
+    $("job-step").textContent = st.step; var detail = st.detail || "", pct = null;
+    if (jobRunning && dl && dl.state === "downloading") {
+      detail = (dl.file || "").replace(/_\d{4}-\d{2}\.zim$/, "") + " · " + (dl.done / 1e9).toFixed(2) +
+               (dl.total ? " of " + (dl.total / 1e9).toFixed(2) + " GB" : " GB");
+      if (dl.total) pct = Math.min(100, dl.done / dl.total * 100);
+    }
+    $("job-detail").textContent = detail;
+    $("job-barbox").classList.toggle("hidden", pct === null);
+    if (pct !== null) $("job-bar").style.width = pct.toFixed(1) + "%";
+    updateTray();
+  }
+
+  function refresh() {
+    return api("/api/collections").then(function (r) {
+      var before = installed.length;
+      installed = r.installed || []; free = r.free || 0;
+      $("free").textContent = "Free: " + gb(free);
+      renderHave(); renderJob(r.job);
+      if (installed.length !== before) markInstalled();
+    }).catch(function () {});
+  }
+
+  // ---- catalog ----
+  function search(reset) {
+    if (reset) { page.start = 0; $("results").innerHTML = ""; }
+    $("more").classList.add("hidden");
+    var note = el("p", "note", "Looking in Kiwix's catalog…"); $("results").appendChild(note);
+    var url = "/api/catalog?start=" + page.start + "&q=" + encodeURIComponent(page.q) + "&tag=" + encodeURIComponent(page.tag) +
+              "&category=" + encodeURIComponent(page.category);
+    api(url).then(function (r) {
+      note.remove();
+      if (!r.ok) { $("results").appendChild(el("p", "note", r.error)); return; }
+      if (!r.entries.length && page.tag && reset) {   // no such tag: fall back to a text search
+        page.q = page.tag; page.tag = ""; return search(true);
+      }
+      if (!r.entries.length && reset) { $("results").appendChild(el("p", "note", "Nothing found. Try another word.")); return; }
+      r.entries.forEach(addRow);
+      page.start += r.entries.length;
+      $("more").classList.toggle("hidden", page.start >= r.total);
+      $("more").textContent = "Show more (" + (r.total - page.start) + " left)";
+    }).catch(function () { note.textContent = "Couldn't reach the catalog. Is the deck online?"; });
+  }
+
+  function addRow(e) {
+    var row = el("label", "row"); row.dataset.name = e.name;
+    var cb = el("input"); cb.type = "checkbox"; cb.checked = !!picked[e.name]; cb.disabled = e.installed;
+    cb.onchange = function () {
+      if (cb.checked) picked[e.name] = e; else delete picked[e.name];
+      row.classList.toggle("sel", cb.checked); updateTray();
+    };
+    row.appendChild(cb);
+    if (e.icon) { var img = el("img"); img.alt = ""; img.src = e.icon; img.onerror = function () { img.style.visibility = "hidden"; }; row.appendChild(img); }
+    else row.appendChild(el("span", "ph"));
+    var t = el("div", "txt"); var b = el("b", "", e.title);
+    if (e.installed) b.appendChild(el("span", "badge", "On the deck"));
+    t.appendChild(b); t.appendChild(el("div", "sum", e.summary));
+    t.appendChild(el("div", "meta", [e.category, e.flavour, e.updated].filter(Boolean).join(" · ")));
+    row.appendChild(t);
+    row.appendChild(el("span", "size", gb(e.size)));
+    if (picked[e.name]) row.classList.add("sel");
+    $("results").appendChild(row);
+  }
+
+  function markInstalled() {
+    var have = {}; installed.forEach(function (c) { have[c.name] = 1; });
+    Array.prototype.forEach.call(document.querySelectorAll("#results .row"), function (row) {
+      if (have[row.dataset.name]) { var cb = row.querySelector("input"); cb.checked = false; cb.disabled = true; delete picked[row.dataset.name]; row.classList.remove("sel"); }
+    });
+    updateTray();
+  }
+
+  function updateTray() {
+    var names = Object.keys(picked), total = names.reduce(function (a, n) { return a + (picked[n].size || 0); }, 0);
+    $("tray").classList.toggle("show", names.length > 0);
+    $("tray-n").textContent = names.length + " selected · " + gb(total);
+    var tooBig = total > free - 1e9;
+    $("tray-s").textContent = jobRunning ? "Wait for the current downloads to finish." :
+                              tooBig ? "Not enough free space (" + gb(free) + " free)." : "Free space after: " + gb(free - total);
+    $("tray-go").disabled = !names.length || tooBig || jobRunning;
+  }
+
+  $("tray-clear").onclick = function () {
+    picked = {}; Array.prototype.forEach.call(document.querySelectorAll("#results .row"), function (r) {
+      r.classList.remove("sel"); var cb = r.querySelector("input"); if (!cb.disabled) cb.checked = false; });
+    updateTray();
+  };
+  $("tray-go").onclick = function () {
+    var names = Object.keys(picked); if (!names.length) return;
+    $("tray-go").disabled = true;
+    api("/api/collections/get", { names: names }).then(function (r) {
+      if (!r.ok) { toast(r.error || "Couldn't start the download.", true); updateTray(); return; }
+      toast(r.note || "Downloading."); picked = {}; $("tray-clear").onclick(); refresh();
+    }).catch(function () { toast("Couldn't reach the deck controls.", true); updateTray(); });
+  };
+
+  $("sform").onsubmit = function (ev) {
+    ev.preventDefault(); page.q = $("q").value.trim(); page.tag = ""; page.category = "";
+    Array.prototype.forEach.call(document.querySelectorAll("#chips button"), function (b) { b.setAttribute("aria-pressed", b.dataset.f === ""); });
+    search(true);
+  };
+  Array.prototype.forEach.call(document.querySelectorAll("#chips button"), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll("#chips button"), function (x) { x.setAttribute("aria-pressed", x === b); });
+      var f = b.dataset.f, k = f.split(":")[0], v = f.split(":")[1] || "";
+      page.q = k === "q" ? v : $("q").value.trim(); page.tag = k === "tag" ? v : ""; page.category = k === "category" ? v : "";
+      search(true);
+    };
+  });
+  $("more").onclick = function () { search(false); };
+
+  refresh(); setInterval(refresh, 4000);
+  if (location.hash === "#add") tab("add");
+</script>
+</body>
+</html>
