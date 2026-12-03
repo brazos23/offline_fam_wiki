@@ -132,6 +132,33 @@ systemctl daemon-reload
 systemctl enable --now kiwix-library.service library-refresh.path >/dev/null
 systemctl restart kiwix-library.service
 
+# Offline map: the map page (with its fonts and icons) and the US search service.
+# The map data itself (35-45 GB) is downloaded by map/get_maps.py into
+# /srv/library/maps during first-time setup or with the Update button.
+echo "==> Offline map (page and search service)"
+install -d -m 755 /opt/deck/map /srv/library/maps
+cp -r "$HERE/map/." /opt/deck/map/
+find /opt/deck/map -name __pycache__ -prune -exec rm -rf {} +
+chmod -R a+rX /opt/deck/map
+cat > /etc/systemd/system/deck-map-search.service <<UNIT
+[Unit]
+Description=Offline map search (US addresses, towns, places)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/deck/map/search_server.py
+User=nobody
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable deck-map-search.service >/dev/null 2>&1 || true
+systemctl restart deck-map-search.service
+
 # nginx answers on the public port and passes requests to Kiwix. It fixes PDFs
 # that some collections embed in their pages (Chrome blocks them otherwise) and
 # shares setup/update progress so the library page can show it on any device.

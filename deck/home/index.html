@@ -162,10 +162,14 @@
       var label = st.kind === "update" ? "Updating" : "Deck setup";
       document.getElementById("ds-step").textContent = label + ": " + st.step;
       var detail = st.detail || "", pct = null;
-      if (st.state === "running" && dl && dl.state === "downloading" && dl.total) {
-        pct = Math.min(100, dl.done / dl.total * 100);
-        detail = niceFile(dl.file) + " · " + (dl.done / 1e9).toFixed(1) + " of " + (dl.total / 1e9).toFixed(1) +
-                 " GB (" + Math.round(pct) + "%). Collections appear here as they finish.";
+      if (st.state === "running" && dl && dl.state === "downloading") {
+        if (dl.total) {
+          pct = Math.min(100, dl.done / dl.total * 100);
+          detail = niceFile(dl.file) + " · " + (dl.done / 1e9).toFixed(1) + " of " + (dl.total / 1e9).toFixed(1) +
+                   " GB (" + Math.round(pct) + "%). Collections appear here as they finish.";
+        } else {
+          detail = niceFile(dl.file) + " · " + (dl.done / 1e9).toFixed(1) + " GB so far.";
+        }
       }
       document.getElementById("ds-detail").textContent = detail;
       document.getElementById("ds-barbox").classList.toggle("hidden", pct === null);
@@ -277,6 +281,19 @@
       books.sort(function (a, b) { return rank(a.name) - rank(b.name) || a.title.localeCompare(b.title); });
 
       var grid = document.getElementById("tiles");
+      // The offline map, once it's downloaded, gets its own tile first.
+      fetch("/map/data/north-america.pmtiles", { method: "HEAD" }).then(function (r) {
+        if (!r.ok) return;
+        var a = document.createElement("a");
+        a.className = "tile"; a.href = "/map/";
+        a.innerHTML = '<img alt="" src="data:image/svg+xml,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#4c663b"/>' +
+          '<path d="M18 12l-8 3v21l8-3 12 3 8-3V12l-8 3-12-3zM18 12v21M30 15v21" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>') + '">';
+        var d = document.createElement("div");
+        var t = document.createElement("b"); t.textContent = "Offline map"; d.appendChild(t);
+        var s2 = document.createElement("span"); s2.textContent = "Street map of the USA and Canada, with US address search"; d.appendChild(s2);
+        a.appendChild(d); grid.insertBefore(a, grid.firstChild);
+      }).catch(function () {});
       books.forEach(function (b) {
         var a = document.createElement("a");
         // Open inside Kiwix's viewer so the toolbar (home button, search) is shown.

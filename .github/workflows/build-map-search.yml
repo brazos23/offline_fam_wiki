@@ -1,0 +1,84 @@
+# Builds the offline map's US search index (addresses, towns, places) from the
+# newest Overture Maps release and publishes it as a "map-search-YYYY-MM-DD"
+# release. Decks download it during setup and with Update (deck/map/get_maps.py).
+#
+# Run it from the Actions tab: "Build map search" -> "Run workflow".
+# Takes roughly 1-3 hours. Re-run about twice a year to pick up new addresses.
+name: Build map search
+
+on:
+  workflow_dispatch:
+    inputs:
+      overture_release:
+        description: "Overture release (blank = newest), e.g. 2026-11-18.0"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          sudo mkdir -p /mnt/search && sudo chown "$USER" /mnt/search
+          df -h / /mnt
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: pip install pyarrow fsspec aiohttp
+
+      - name: Build the search index
+        run: |
+          rel="${{ github.event.inputs.overture_release }}"
+          python3 deck/map/build_search.py /mnt/search/us-search.sqlite ${rel:+--release "$rel"}
+          ls -l /mnt/search
+
+      - name: Split into release-sized parts
+        id: parts
+        run: |
+          cd /mnt/search
+          split -b 1900M -d -a 2 us-search.sqlite us-search.sqlite.part
+          python3 - <<'PY'
+          import hashlib, json, os, glob, datetime
+          def sha(p):
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for c in iter(lambda: f.read(1 << 22), b""):
+                      h.update(c)
+              return h.hexdigest()
+          parts = sorted(glob.glob("us-search.sqlite.part*"))
+          man = {"file": "us-search.sqlite", "size": os.path.getsize("us-search.sqlite"),
+                 "sha256": sha("us-search.sqlite"), "built": datetime.date.today().isoformat(),
+                 "parts": [{"name": p, "size": os.path.getsize(p), "sha256": sha(p)} for p in parts]}
+          json.dump(man, open("us-search-manifest.json", "w"), indent=2)
+          print(json.dumps(man, indent=2))
+          PY
+          rm us-search.sqlite
+          echo "tag=map-search-$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.parts.outputs.tag }}
+          name: Map search ${{ steps.parts.outputs.tag }}
+          # Pre-release, so it never becomes the repo's "latest" release (the
+          # Raspberry Pi Imager link points at the latest deck image release).
+          prerelease: true
+          files: |
+            /mnt/search/us-search-manifest.json
+            /mnt/search/us-search.sqlite.part*
+          body: |
+            Offline US search for the deck's map: addresses, towns and places, built from
+            Overture Maps data. Decks download this automatically (setup and Update).
+            Not a deck image; see the "v…" releases for that.

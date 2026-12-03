@@ -213,6 +213,7 @@ Useful options:
 | **Family Wiki** | The offline library: search everything, no internet needed |
 | **Web browser** | Chromium, for when there *is* internet |
 | **Files** | Open USB sticks and downloaded files |
+| **Map** | Offline street map of the USA and Canada, with US address search (see 6b) |
 | **Desktop** | The full Raspberry Pi desktop. The **Deck Home** icon there brings the home screen back |
 | **Power** | Shut down or restart safely |
 
@@ -249,6 +250,31 @@ VPN shows "Not set up" until you add one (see step 7).
 unplugging. Pulling the power while it's on can damage the SD card.
 
 Print this section and keep it with the deck.
+
+## 6b. Offline map
+
+The **Map** tile (and an **Offline map** tile on the library page, for phones) opens a
+street map of the **lower 48, Alaska and Canada** that works with no internet. Its
+search box finds **US addresses, towns and places**, such as "1420 Oak St Pine Hollow",
+"Burlington VT", "fire station" or "Clear Lake". Canada is map only.
+
+- **Size:** about 35–45 GB for the map, plus about 7–8 GB for US search.
+- **Download:** during first-time setup, after the collections, or with **Update**.
+  Update only re-downloads the map or search when the copy on the deck is over
+  6 months old and a newer one exists.
+- **Map data:** OpenStreetMap, via Protomaps' published builds. The deck downloads
+  only the US and Canada part (`deck/map/get_maps.py`).
+- **Search data:** Overture Maps (addresses, places, towns). GitHub builds it into one
+  compact search file with the **Build map search** workflow, published as a
+  `map-search-…` release.
+  **Run that workflow once before decks can download search:** open
+  **Actions → Build map search → Run workflow**. It takes about 1–3 hours. Re-run it
+  about twice a year for newer addresses.
+- **On the Pi:** drawing the map is slower on a Pi 3B or Zero 2 W than on a phone,
+  especially when zooming quickly. Search is quick.
+- **Directions:** the deck doesn't do routing. For offline turn-by-turn navigation,
+  install **Organic Maps** (free) on phones and download your states and provinces
+  while online.
 
 ## 7. Notes and fixes
 

@@ -1,0 +1,8 @@
+Third-party software bundled for the offline map (all used unmodified):
+- maplibre-gl.js / maplibre-gl.css 5.24.1 - MapLibre GL JS, BSD-3-Clause (LICENSE-maplibre.txt)
+- pmtiles.js 4.5.0 - Protomaps PMTiles, BSD-3-Clause, https://github.com/protomaps/PMTiles
+- basemaps.js 5.7.2 - Protomaps basemap styles, BSD-3-Clause, https://github.com/protomaps/basemaps
+Fonts in ../fonts: Noto Sans, SIL Open Font License 1.1 (../fonts/OFL.txt), glyphs from
+https://github.com/protomaps/basemaps-assets. Icons in ../sprites from the same repository.
+Map data: (c) OpenStreetMap contributors (ODbL), via Protomaps builds.
+Search data: Overture Maps Foundation releases (licenses per source; see overturemaps.org).

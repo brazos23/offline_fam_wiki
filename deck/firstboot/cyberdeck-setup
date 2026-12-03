@@ -81,6 +81,15 @@ else
   python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" update -o "$ZIMS"
 fi
 DL=$?
+
+# ---- 4b. offline map -----------------------------------------------------
+if [ "$KIND" = firstboot ]; then
+  status "Downloading the map" "Street map of the lower 48, Alaska and Canada, plus US address search. About 45 GB, so this takes hours. Everything already downloaded works meanwhile."
+  python3 -I "$SRC/deck/map/get_maps.py" get --progress "$STATE/download.json" || DL=1
+else
+  status "Checking the map" "The map is only downloaded again when it's over 6 months old and a newer one exists."
+  python3 -I "$SRC/deck/map/get_maps.py" update --progress "$STATE/download.json" || DL=1
+fi
 chmod 644 "$STATE/download.json" 2>/dev/null || true
 chown -R "$(getent passwd 1000 | cut -d: -f1)": "$ZIMS" 2>/dev/null || true
 

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline map</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<!--
+  The deck's offline street map (lower 48, Alaska, Canada) with US search.
+  Map data: OpenStreetMap via Protomaps, one PMTiles file served by nginx from
+  /map/data/. Search: /map/api/search (search_server.py). Nothing here needs internet.
+-->
+<style>
+  :root { --bg:#f3ead7; --fg:#1d1d1b; --muted:#5a5850; --accent:#4c663b; --line:#ddd3bf; --card:#fff; }
+  html, body { margin:0; height:100%; }
+  body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
+  #map { position: fixed; inset: 0; }
+  .ui { position: fixed; z-index: 5; }
+  .top { left: 14px; top: 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .btn { height: 48px; padding: 0 14px; display: flex; align-items: center; gap: 6px; border-radius: 12px;
+         background: var(--card); border: 2px solid var(--line); color: var(--fg); text-decoration: none;
+         font-weight: 600; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.12); cursor: pointer; font-family: inherit; }
+  .btn:focus-visible, .search:focus-within { border-color: var(--accent); outline: none; }
+  .search { width: min(440px, calc(100vw - 150px)); background: var(--card); border-radius: 14px; border: 2px solid var(--line);
+            box-shadow: 0 2px 10px rgba(0,0,0,.14); overflow: hidden; }
+  .search .row { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 46px; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; font-size: 17px; background: transparent; color: var(--fg); }
+  .results { border-top: 1px solid #ece5d6; max-height: 55vh; overflow-y: auto; }
+  .results button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 12px; border: 0;
+                    border-bottom: 1px solid #f2ece0; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+  .results button:hover, .results button:focus-visible { background: #faf6ee; outline: none; }
+  .ico { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #ece5d6; display: flex; align-items: center; justify-content: center; }
+  .ico svg { width: 60%; height: 60%; }
+  .results b { display: block; font-size: 15px; }
+  .results span.d { display: block; font-size: 13px; color: var(--muted); }
+  .foot { padding: 8px 12px; font-size: 13px; color: var(--muted); background: #faf6ee; }
+  .badge { right: 14px; top: 14px; padding: 6px 12px; border-radius: 999px; background: var(--card); border: 2px solid var(--line);
+           font-size: 13px; font-weight: 600; color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .zoom { right: 14px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+          background: var(--card); border: 2px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .zoom button { width: 50px; height: 50px; border: 0; background: #fff; font-size: 24px; font-weight: 600; cursor: pointer; color: var(--fg); }
+  .zoom button + button { border-top: 1px solid #ece5d6; }
+  .card { left: 50%; bottom: 26px; transform: translateX(-50%); width: min(560px, calc(100vw - 28px)); display: flex; gap: 12px;
+          align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 2px solid var(--accent);
+          box-shadow: 0 4px 16px rgba(0,0,0,.16); box-sizing: border-box; }
+  .card .ico { background: var(--accent); }
+  .card .txt { flex: 1; min-width: 0; }
+  .card b { display: block; font-size: 18px; }
+  .card span { font-size: 13px; color: var(--muted); }
+  .card button { flex: none; padding: 8px 14px; border-radius: 10px; border: 2px solid var(--accent); background: #fff; color: var(--accent);
+                 font-weight: 600; font: inherit; font-weight: 600; cursor: pointer; }
+  .notice { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 40px)); padding: 20px 22px;
+            border-radius: 18px; background: var(--card); border: 2px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.15); text-align: center; }
+  .notice b { display: block; font-size: 19px; margin-bottom: 6px; }
+  .hidden { display: none !important; }
+  .pin { width: 42px; height: 42px; }
+  .maplibregl-ctrl-attrib { font-size: 11px; }
+  .maplibregl-ctrl-scale { border-color: #4a473f; color: #4a473f; background: rgba(255,255,255,.7); }
+  @media (max-height: 600px) {
+    .btn, .search .row { height: 42px; }
+    .zoom button { width: 44px; height: 44px; }
+    .search { width: min(330px, calc(100vw - 130px)); }
+    .search input { font-size: 15px; }
+    .card { bottom: 12px; padding: 9px 12px; }
+    .card b { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="Map"></div>
+
+<div class="ui top">
+  <a class="btn" id="back" href="/">← Library</a>
+  <div class="search" role="search">
+    <div class="row">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5a5850" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <label for="q" class="hidden">Search US addresses, towns and places</label>
+      <input id="q" type="search" placeholder="US address, town or place" autocomplete="off" aria-controls="results">
+    </div>
+    <div class="results hidden" id="results"></div>
+  </div>
+</div>
+
+<div class="ui badge">Offline · USA + Canada</div>
+<div class="ui zoom">
+  <button type="button" id="zin" aria-label="Zoom in">+</button>
+  <button type="button" id="zout" aria-label="Zoom out">−</button>
+</div>
+
+<div class="ui card hidden" id="card" role="status">
+  <span class="ico" id="card-ico"></span>
+  <span class="txt"><b id="card-name"></b><span id="card-detail"></span></span>
+  <button type="button" id="card-clear">Clear</button>
+</div>
+
+<div class="ui notice hidden" id="notice" role="alert"><b id="notice-h"></b><span id="notice-p"></span></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script src="vendor/basemaps.js"></script>
+<script>
+  var ORIGIN = location.origin;
+  var MAP_FILE = ORIGIN + "/map/data/north-america.pmtiles";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // On the deck itself the back button goes to the deck's home screen.
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    $("back").href = "http://127.0.0.1:8088/"; $("back").textContent = "← Deck";
+  }
+
+  function notice(h, p) { $("notice-h").textContent = h; $("notice-p").textContent = p; $("notice").classList.remove("hidden"); }
+
+  // ---- The deck's map colours (cream land, soft greens, blue water, warm roads) ----
+  var flavor = Object.assign({}, basemaps.namedFlavor("light"), {
+    background: "#efe6d1", earth: "#f3ead7", park_a: "#d9e2bf", park_b: "#cdd8b2", wood_a: "#d6dfbb", wood_b: "#c6d3a8",
+    scrub_a: "#dfe3c6", scrub_b: "#d1d9b6", water: "#a8c4cc", buildings: "#e7dcc6", hospital: "#efdfd6", school: "#ece3d2",
+    industrial: "#e8e0cf", sand: "#efe5cd", beach: "#f1e8cc", glacier: "#f4f1ea", aerodrome: "#e8e1d0", runway: "#f6f1e6",
+    pedestrian: "#efe7d4", zoo: "#dfe3c6", military: "#e6dccb",
+    minor_a: "#ffffff", minor_b: "#ffffff", minor_service: "#fbf7ee", other: "#fbf7ee", link: "#f7e2b8",
+    minor_casing: "#e0d4bd", minor_service_casing: "#e7dcc8", link_casing: "#d6b06a",
+    major: "#f6deae", major_casing_early: "#d6b06a", major_casing_late: "#d6b06a",
+    highway: "#efb87f", highway_casing_early: "#c98a52", highway_casing_late: "#c98a52",
+    bridges_major: "#f6deae", bridges_highway: "#efb87f", bridges_minor: "#ffffff",
+    boundaries: "#a99f8c", railway: "#b9b0a0",
+    roads_label_minor: "#6b665b", roads_label_minor_halo: "#ffffff", roads_label_major: "#5a5548", roads_label_major_halo: "#ffffff",
+    ocean_label: "#3f6470"
+  });
+
+  var protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+
+  var map;
+  function startMap() {
+    try {
+      map = new maplibregl.Map({
+        container: "map",
+        center: [-98.5, 39.5], zoom: 3.4, minZoom: 2, maxZoom: 16.5,
+        attributionControl: { compact: false,
+          customAttribution: "© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors · Protomaps · search: Overture Maps" },
+        style: {
+          version: 8,
+          glyphs: ORIGIN + "/map/fonts/{fontstack}/{range}.pbf",
+          sprite: ORIGIN + "/map/sprites/light",
+          sources: { protomaps: { type: "vector", url: "pmtiles://" + MAP_FILE } },
+          layers: basemaps.layers("protomaps", flavor, { lang: "en" })
+        }
+      });
+    } catch (e) {
+      notice("The map can't be drawn here", "This browser or screen doesn't support the graphics the map needs (WebGL).");
+      return;
+    }
+    map.addControl(new maplibregl.ScaleControl({ unit: "imperial", maxWidth: 110 }), "bottom-left");
+    map.on("error", function (e) {
+      var msg = String((e && e.error && e.error.message) || "");
+      if (/404|Not Found|pmtiles/i.test(msg) && !startMap.warned) {
+        startMap.warned = true;
+        notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 35–45 GB.");
+      }
+    });
+    $("zin").onclick = function () { map.zoomIn(); };
+    $("zout").onclick = function () { map.zoomOut(); };
+  }
+
+  // Check the map file exists before drawing (a clear message instead of a blank map).
+  fetch(MAP_FILE, { method: "HEAD" }).then(function (r) {
+    if (!r.ok) notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 35–45 GB.");
+  }).catch(function () {});
+  startMap();
+
+  // ---- Search (USA): addresses, towns, places ----
+  var ICONS = {
+    address: "M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6",
+    street: "M4 20L10 4M20 20L14 4M12 6v2M12 11v2M12 16v2",
+    town: "M4 20V9l5-3v14M9 20V4l7 4v12M16 20v-8l4 2v6M2 20h20",
+    place: "M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
+  };
+  function icon(kind, color) {
+    var d = ICONS[kind] || ICONS.place;
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  }
+  var marker = null, timer = null, seq = 0, current = [];
+
+  function show(list, q) {
+    var box = $("results");
+    box.innerHTML = "";
+    current = list;
+    list.forEach(function (r, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = '<span class="ico">' + icon(r.kind, "#4c663b") + '</span><span><b></b><span class="d"></span></span>';
+      b.querySelector("b").textContent = r.name;
+      b.querySelector(".d").textContent = r.detail;
+      b.onclick = function () { pick(r); };
+      box.appendChild(b);
+    });
+    var foot = document.createElement("div");
+    foot.className = "foot";
+    foot.textContent = list.length ? "Search covers the USA; Canada is map only."
+                                   : (q ? "Nothing found. Try a town, a street, or fewer words." : "");
+    if (foot.textContent) box.appendChild(foot);
+    box.classList.toggle("hidden", !q);
+  }
+
+  function runSearch() {
+    var q = $("q").value.trim();
+    if (q.length < 2) { show([], ""); return; }
+    var my = ++seq;
+    fetch("/map/api/search?q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (res) {
+      if (my !== seq) return;
+      if (!res.ok) { show([], q); $("results").lastChild.textContent = res.error || "Search isn't available."; return; }
+      show(res.results, q);
+    }).catch(function () { if (my === seq) { show([], q); $("results").lastChild.textContent = "Search isn't available right now."; } });
+  }
+
+  function pick(r) {
+    $("results").classList.add("hidden");
+    $("q").value = r.name;
+    if (marker) marker.remove();
+    var el = document.createElement("div");
+    el.className = "pin";
+    el.innerHTML = '<svg viewBox="0 0 24 24" width="42" height="42" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" fill="#b3263b" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>';
+    if (map) {
+      marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([r.lon, r.lat]).addTo(map);
+      map.flyTo({ center: [r.lon, r.lat], zoom: r.kind === "town" ? 12 : r.kind === "street" ? 15 : 16, speed: 1.6 });
+    }
+    $("card-ico").innerHTML = icon(r.kind, "#ffffff");
+    $("card-name").textContent = r.name;
+    $("card-detail").textContent = r.detail;
+    $("card").classList.remove("hidden");
+  }
+
+  $("q").addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(runSearch, 250); });
+  $("q").addEventListener("focus", function () { if ($("q").value.trim().length >= 2) runSearch(); });
+  $("q").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && current.length) { e.preventDefault(); pick(current[0]); }
+    if (e.key === "Escape") $("results").classList.add("hidden");
+  });
+  $("card-clear").onclick = function () {
+    $("card").classList.add("hidden"); $("q").value = ""; show([], "");
+    if (marker) { marker.remove(); marker = null; }
+  };
+</script>
+</body>
+</html>
