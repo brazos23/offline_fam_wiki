@@ -258,7 +258,8 @@ street map of the **lower 48, Alaska and Canada** that works with no internet. I
 search box finds **US addresses, towns and places**, such as "1420 Oak St Pine Hollow",
 "Burlington VT", "fire station" or "Clear Lake". Canada is map only.
 
-- **Size:** about 35–45 GB for the map, plus about 7–8 GB for US search.
+- **Size:** about 20–25 GB for the map (street detail down to level 14, which shows every
+  street and fits a Pi 3's memory), plus about 7–8 GB for US search.
 - **Download:** during first-time setup, after the collections, or with **Update**.
   Update only re-downloads the map or search when the copy on the deck is over
   6 months old and a newer one exists.

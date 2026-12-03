@@ -84,7 +84,7 @@ DL=$?
 
 # ---- 4b. offline map -----------------------------------------------------
 if [ "$KIND" = firstboot ]; then
-  status "Downloading the map" "Street map of the lower 48, Alaska and Canada, plus US address search. About 45 GB, so this takes hours. Everything already downloaded works meanwhile."
+  status "Downloading the map" "Street map of the lower 48, Alaska and Canada, plus US address search. About 30 GB, so this takes hours. Everything already downloaded works meanwhile."
   python3 -I "$SRC/deck/map/get_maps.py" get --progress "$STATE/download.json" || DL=1
 else
   status "Checking the map" "The map is only downloaded again when it's over 6 months old and a newer one exists."

@@ -32,10 +32,14 @@ if [ -f /usr/share/deck/wallpaper.png ] && pgrep -x pcmanfm >/dev/null; then
   pcmanfm --set-wallpaper=/usr/share/deck/wallpaper.png --wallpaper-mode=crop >/dev/null 2>&1 || true
 fi
 
-# Already open? Don't open a second copy.
+# A copy may already be running but not visible (for example one started at
+# login before the screen was rotated). Close it and open a fresh one.
 if pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null; then
-  exit 0
+  pkill -f -- "--user-data-dir=$PROFILE"
+  for _ in $(seq 20); do pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null || break; sleep 0.25; done
+  pkill -9 -f -- "--user-data-dir=$PROFILE" 2>/dev/null || true
 fi
+rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
 
 exec "$BROWSER" --kiosk --user-data-dir="$PROFILE" --noerrdialogs --disable-session-crashed-bubble \
   --no-first-run --disable-translate --password-store=basic --check-for-update-interval=31536000 \

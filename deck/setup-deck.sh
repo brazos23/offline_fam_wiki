@@ -133,7 +133,7 @@ systemctl enable --now kiwix-library.service library-refresh.path >/dev/null
 systemctl restart kiwix-library.service
 
 # Offline map: the map page (with its fonts and icons) and the US search service.
-# The map data itself (35-45 GB) is downloaded by map/get_maps.py into
+# The map data itself (about 20-25 GB) is downloaded by map/get_maps.py into
 # /srv/library/maps during first-time setup or with the Update button.
 echo "==> Offline map (page and search service)"
 install -d -m 755 /opt/deck/map /srv/library/maps

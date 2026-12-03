@@ -154,7 +154,7 @@
       var msg = String((e && e.error && e.error.message) || "");
       if (/404|Not Found|pmtiles/i.test(msg) && !startMap.warned) {
         startMap.warned = true;
-        notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 35–45 GB.");
+        notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 20–25 GB.");
       }
     });
     $("zin").onclick = function () { map.zoomIn(); };
@@ -163,7 +163,7 @@
 
   // Check the map file exists before drawing (a clear message instead of a blank map).
   fetch(MAP_FILE, { method: "HEAD" }).then(function (r) {
-    if (!r.ok) notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 35–45 GB.");
+    if (!r.ok) notice("The map isn't downloaded yet", "It downloads during setup, or with Update on the deck's home screen (needs internet). It's about 20–25 GB.");
   }).catch(function () {});
   startMap();
 

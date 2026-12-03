@@ -54,7 +54,9 @@ def fetch_entries(**params):
         root = ET.fromstring(r.read())
     out = []
     for e in root.iter(ATOM + "entry"):
-        item = {"name": (e.findtext(ATOM + "name") or "").strip(),
+        flavour = (e.findtext(ATOM + "flavour") or "").strip()
+        base = (e.findtext(ATOM + "name") or "").strip()
+        item = {"name": base + ("_" + flavour if flavour else ""),   # e.g. wikipedia_en_all + nopic
                 "title": (e.findtext(ATOM + "title") or "").strip(),
                 "summary": (e.findtext(ATOM + "summary") or "").strip(),
                 "updated": (e.findtext(ATOM + "updated") or "")[:10],
@@ -69,7 +71,21 @@ def fetch_entries(**params):
 
 
 def newest(name):
-    entries = [e for e in fetch_entries(name=name, count=-1) if e["name"] == name and e["url"]]
+    """Newest catalog entry for a collection like "wikipedia_en_all_nopic".
+
+    Kiwix's catalog lists most collections as a base name plus a variant
+    ("flavour"): name "wikipedia_en_all", flavour "nopic". Some have no variant.
+    """
+    candidates = [name]
+    if "_" in name:
+        candidates.append(name.rsplit("_", 1)[0])       # base name, variant in "flavour"
+    for query in candidates:
+        entries = [e for e in fetch_entries(name=query, count=-1) if e["name"] == name and e["url"]]
+        if entries:
+            return max(entries, key=lambda e: e["updated"])
+    # Last resort: a text search, keeping only an exact name match.
+    words = name.replace("_", " ").replace("-", " ")
+    entries = [e for e in fetch_entries(q=words, count=200) if e["name"] == name and e["url"]]
     return max(entries, key=lambda e: e["updated"]) if entries else None
 
 

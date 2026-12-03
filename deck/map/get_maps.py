@@ -7,7 +7,7 @@ get_maps.py - download the deck's offline street map and US search index.
 
   * Street map (lower 48, Alaska, Canada): cut from Protomaps' newest worldwide
     OpenStreetMap build with the `pmtiles` tool, which downloads only the parts
-    inside north-america.geojson (about 35-45 GB). Saved as north-america.pmtiles.
+    inside north-america.geojson (about 20-25 GB). Saved as north-america.pmtiles.
   * US search (addresses, towns, places): the newest "map-search-..." release of
     this project on GitHub, built by .github/workflows/build-map-search.yml
     (several parts, checked and joined). Saved as us-search.sqlite.
@@ -40,6 +40,9 @@ REGION = os.path.join(HERE, "north-america.geojson")
 MAP_FILE = "north-america.pmtiles"
 SEARCH_FILE = "us-search.sqlite"
 MAX_AGE_DAYS = 180
+# Street level 14 shows every street and keeps both the download (~20-25 GB) and
+# the memory needed to plan it small enough for a Pi 3 / Zero 2 W (1 GB or less).
+MAX_ZOOM = 14
 UA = {"User-Agent": "offline-family-wiki-deck"}
 PROGRESS = None
 
@@ -138,6 +141,43 @@ def newest_build():
     raise RuntimeError("couldn't find a recent Protomaps map build")
 
 
+def mem_total_gb():
+    try:
+        with open("/proc/meminfo") as f:
+            return int(f.readline().split()[1]) / 1e6
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+class TempSwap:
+    """A temporary 2 GB swap file while the map is planned, on Pis with little memory."""
+    def __init__(self, folder):
+        self.path = os.path.join(folder, ".map-swap")
+        self.on = False
+
+    def __enter__(self):
+        if mem_total_gb() >= 2 or free_gb(os.path.dirname(self.path)) < 60:
+            return self
+        try:
+            subprocess.run(["fallocate", "-l", "2G", self.path], check=True)
+            os.chmod(self.path, 0o600)
+            subprocess.run(["mkswap", self.path], check=True, capture_output=True)
+            subprocess.run(["swapon", self.path], check=True)
+            self.on = True
+            print("(using a temporary 2 GB swap file while the map is planned)")
+        except (OSError, subprocess.CalledProcessError) as e:
+            print("(couldn't add temporary swap:", e, ")")
+        return self
+
+    def __exit__(self, *exc):
+        if self.on:
+            subprocess.run(["swapoff", self.path])
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+
+
 def fetch_map(folder, force=False, only_if_old=False):
     info = installed(folder)
     dest = os.path.join(folder, MAP_FILE)
@@ -155,18 +195,22 @@ def fetch_map(folder, force=False, only_if_old=False):
     tool = pmtiles_tool()
     part = dest + ".part"
     print(f"> street map from {build} (lower 48, Alaska, Canada) - this takes hours")
-    proc = subprocess.Popen([tool, "extract", f"{BUILDS}/{build}", part, f"--region={REGION}",
-                             "--download-threads=4"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    start = time.time()
-    while proc.poll() is None:
-        time.sleep(5)
-        done = os.path.getsize(part) if os.path.exists(part) else 0
-        report(state="downloading", file="Street map (USA + Canada)", done=done, total=0,
-               speed=round(done / max(time.time() - start, 1) / 1e6, 2))
-    out = proc.stdout.read().decode(errors="replace")
-    print(out[-2000:])
+    logpath = os.path.join(folder, ".map-extract.log")
+    with TempSwap(folder), open(logpath, "wb") as logf:
+        proc = subprocess.Popen([tool, "extract", f"{BUILDS}/{build}", part, f"--region={REGION}",
+                                 f"--maxzoom={MAX_ZOOM}", "--download-threads=2"],
+                                stdout=logf, stderr=subprocess.STDOUT)
+        start = time.time()
+        while proc.poll() is None:
+            time.sleep(5)
+            done = os.path.getsize(part) if os.path.exists(part) else 0
+            report(state="downloading", file="Street map (USA + Canada)", done=done, total=0,
+                   speed=round(done / max(time.time() - start, 1) / 1e6, 2))
+    with open(logpath, errors="replace") as f:
+        print(f.read()[-3000:])
     if proc.returncode != 0:
-        raise RuntimeError("map download stopped; it starts over at the next Update")
+        why = "it ran out of memory" if proc.returncode in (-9, 137) else f"exit code {proc.returncode}"
+        raise RuntimeError(f"map download stopped ({why}); it starts over at the next Update")
     os.replace(part, dest)
     os.chmod(dest, 0o644)
     info.update(map_build=build, map_date=datetime.date.today().isoformat())

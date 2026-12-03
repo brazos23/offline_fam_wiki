@@ -50,5 +50,20 @@ if [ -f "$CFG" ] && ! grep -q "vc4-kms-dsi-ili9881-7inch" "$CFG"; then
   printf '\n[all]\n# Touch Display 2, landscape (ribbon on the left)\ndtoverlay=vc4-kms-dsi-ili9881-7inch,rotation=90\n' >> "$CFG"
 fi
 
+# The desktop's screen layout for the Touch Display 2: landscape (transform 270,
+# as set on the deck in Screen Configuration). Copied into each new user's home.
+# The second profile keeps the rotation when a TV is plugged in too.
+install -d /etc/skel/.config/kanshi
+cat > /etc/skel/.config/kanshi/config <<'KANSHI'
+profile {
+	output DSI-1 enable transform 270
+}
+
+profile {
+	output DSI-1 enable transform 270
+	output HDMI-A-1 enable
+}
+KANSHI
+
 # Library folder ready for the downloads.
 install -d -m 755 /srv/library/zims
