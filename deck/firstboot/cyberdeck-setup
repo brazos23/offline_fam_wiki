@@ -75,7 +75,7 @@ fi
 # ---- 4. collections ------------------------------------------------------
 if [ "$KIND" = firstboot ]; then
   status "Downloading collections" "Survival guides, medical encyclopedia, Wikipedia. Wikipedia is large, so this can take hours. The library already works for anything finished."
-  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" get starter -o "$ZIMS"
+  python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" get starter prepper -o "$ZIMS"
 else
   status "Downloading newer collections" "Only collections that have a newer version are downloaded."
   python3 -I "$SRC/deck/get_zims.py" --progress "$STATE/download.json" update -o "$ZIMS"

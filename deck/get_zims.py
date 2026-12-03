@@ -10,6 +10,8 @@ the Pi 3 works too, just slower). No extra packages needed.
     python3 get_zims.py search survival          # search the whole Kiwix catalog
     python3 get_zims.py get zimgit-post-disaster_en mdwiki_en_all_maxi -o /media/usb/zims
     python3 get_zims.py get starter -o ./zims    # everything marked "starter" below
+    python3 get_zims.py get prepper -o ./zims    # the prepper group (PREPPER below), by title
+    python3 get_zims.py get "title:Ready.gov" -o ./zims   # any collection by its exact title
     python3 get_zims.py update -o /srv/library/zims   # newer versions of what you have
 
 Downloads resume where they stopped if interrupted - just run the same command again.
@@ -55,6 +57,15 @@ RECOMMENDED = [
 ]
 
 
+# The "prepper" group: collections picked by their title as Kiwix lists it
+# (the catalog name is looked up, so renamed collections are still found).
+PREPPER = [
+    "USDA Guide to Home Canning", "The Guide to Online Anonymity", "A Library of Knots",
+    "S2 Underground", "Ready.gov", "iFixit in English", "Medical Library", "Food for Preppers",
+    "Incognito Cat", "Restarters", "Water Treatment Library", "The OpSec Bible",
+    "Urban Prepper", "Rabbit waves",
+]
+
 # Other names Kiwix has used for some recommended collections; tried in order
 # when the main name isn't in the catalog.
 ALTERNATES = {
@@ -76,6 +87,7 @@ def fetch_entries(**params):
                 "title": (e.findtext(ATOM + "title") or "").strip(),
                 "summary": (e.findtext(ATOM + "summary") or "").strip(),
                 "updated": (e.findtext(ATOM + "updated") or "")[:10],
+                "lang": (e.findtext(ATOM + "language") or "").strip(),
                 "url": None, "size": 0}
         for l in e.iter(ATOM + "link"):
             if "acquisition" in (l.get("rel") or "") and l.get("href"):
@@ -229,7 +241,16 @@ def fetch(names, folder, replace_old=False):
     for i, name in enumerate(names, 1):
         report(state="checking", name=name, index=i, count=len(names))
         try:
-            e = newest(name)
+            if name.startswith("title:"):
+                title = name[6:]
+                e = by_title(title)
+                if e:
+                    print(f"  ({title} is {e['name']})")
+                    name = e["name"]
+                else:
+                    name = title
+            else:
+                e = newest(name)
             for alt in ALTERNATES.get(name, []):
                 if e:
                     break
@@ -282,8 +303,32 @@ def fetch(names, folder, replace_old=False):
 def expand(names):
     out = []
     for n in names:
-        out += [r[0] for r in RECOMMENDED if r[2]] if n == "starter" else [n]
-    return out
+        if n == "starter":
+            out += [r[0] for r in RECOMMENDED if r[2]]
+        elif n == "prepper":
+            out += ["title:" + t for t in PREPPER]
+        else:
+            out.append(n)
+    # Small things first; full Wikipedia (hours) last.
+    seen, uniq = set(), []
+    for n in out:
+        if n not in seen:
+            seen.add(n); uniq.append(n)
+    return sorted(uniq, key=lambda n: n.startswith("wikipedia_en_all"))
+
+
+def by_title(title):
+    """Catalog entry whose title matches (English preferred), newest version."""
+    entries = [e for e in fetch_entries(q=title, count=100) if e["url"]]
+    want = title.strip().lower()
+    for test in (lambda t: t == want, lambda t: t.startswith(want), lambda t: want in t):
+        hits = [e for e in entries if test(e["title"].lower())]
+        if hits:
+            eng = [e for e in hits if "eng" in e["lang"].split(",")] or hits
+            best_name = max(eng, key=lambda e: e["updated"])["name"]
+            same = [e for e in hits if e["name"] == best_name]
+            return max(same, key=lambda e: e["updated"])
+    return None
 
 
 def cmd_get(args):

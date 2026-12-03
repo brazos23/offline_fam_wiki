@@ -159,6 +159,14 @@ The **starter set** is:
 - Simple English Wikipedia (easy reading for the kids)
 - full English Wikipedia without pictures (the big one, roughly 50+ GB)
 
+The **prepper** group, fetched by title (first-time setup downloads it too): USDA Guide
+to Home Canning, The Guide to Online Anonymity, A Library of Knots, S2 Underground,
+Ready.gov, iFixit in English, Medical Library, Food for Preppers, Incognito Cat,
+Restarters, Water Treatment Library, The OpSec Bible, Urban Prepper and Rabbit waves.
+Get it on an existing deck with
+`sudo python3 /opt/cyberdeck/deck/get_zims.py get prepper -o /srv/library/zims`.
+Any other collection can be fetched by its exact title, for example `get "title:Ready.gov"`.
+
 Other options:
 - Add more by name, for example
   `python3 get_zims.py get ifixit_en_all outdoors.stackexchange.com_en_all -o /srv/library/zims`.
