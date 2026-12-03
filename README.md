@@ -153,7 +153,9 @@ python3 get_zims.py get starter -o /srv/library/zims
 
 The **starter set** is:
 - the post-disaster survival guides
-- WikiMed (medical encyclopedia)
+- the Medical Library (field and emergency medicine books)
+- Military Medicine manuals
+- WikiMed (medical encyclopedia), if Kiwix currently lists it
 - Simple English Wikipedia (easy reading for the kids)
 - full English Wikipedia without pictures (the big one, roughly 50+ GB)
 

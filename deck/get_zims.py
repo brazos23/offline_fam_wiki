@@ -35,9 +35,13 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 # name, short description, in starter set?
 RECOMMENDED = [
     ("zimgit-post-disaster_en",       "Survival: post-disaster guides (water, shelter, first aid, food)", True),
-    ("mdwiki_en_all_maxi",            "Medical encyclopedia (WikiMed) with pictures",                      True),
-    ("wikipedia_en_simple_all_maxi",  "Simple English Wikipedia - easy reading, great for kids",           True),
+    ("zimgit-medicine_en",            "Medical Library: field and emergency medicine books",               True),
+    ("irp.fas.org_en_military-medicine", "Military Medicine: doctrinal and instructional manuals",         True),
+    ("mdwiki_en_all_maxi",            "Medical encyclopedia (WikiMed) with pictures, if listed",           True),
+    ("wikipedia_en-simple_all_maxi",  "Simple English Wikipedia - easy reading, great for kids",           True),
     ("wikipedia_en_all_nopic",        "Full English Wikipedia, no pictures (best fit for a Pi)",           True),
+    ("medcoe.army.mil_en_borden",     "Borden Institute: textbooks of military medicine (6 GB)",            False),
+    ("libretexts.org_en_med",         "Medicine LibreTexts: medicine courses and textbooks",                False),
     ("wikivoyage_en_all_maxi",        "Wikivoyage travel guides and maps",                                  False),
     ("wiktionary_en_all_nopic",       "Dictionary",                                                         False),
     ("ifixit_en_all",                 "iFixit repair guides",                                               False),
@@ -54,8 +58,8 @@ RECOMMENDED = [
 # Other names Kiwix has used for some recommended collections; tried in order
 # when the main name isn't in the catalog.
 ALTERNATES = {
-    "wikipedia_en_simple_all_maxi": ["wikipedia_simple_all_maxi", "wikipedia_en_simple_all_nopic",
-                                     "wikipedia_simple_all_nopic"],
+    "wikipedia_en-simple_all_maxi": ["wikipedia_en-simple_all_nopic", "wikipedia_en_simple_all_maxi",
+                                     "wikipedia_simple_all_maxi"],
     "mdwiki_en_all_maxi": ["mdwiki_en_all_nopic", "wikipedia_en_medicine_maxi", "wikipedia_en_medicine_nopic"],
 }
 
