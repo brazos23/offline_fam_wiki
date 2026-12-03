@@ -328,6 +328,11 @@ search box finds **US addresses, towns and places**, such as "1420 Oak St Pine H
 - **Screen:** the official 7" touchscreen connects by ribbon cable, so HDMI stays
   free for a TV. A 5" HDMI screen from Waveshare also works. The home screen and
   library are laid out to fit the 7" screen (800×480) as well as a TV.
+- **Touch Display 2:** the ready-made image switches it on in landscape, with the
+  ribbon cable on the left. If yours is mounted the other way up, open the card's
+  **bootfs** drive on a computer and change `rotation=90` to `rotation=270` in
+  `config.txt`. For the older 7" display, delete that `dtoverlay=vc4-kms-dsi-ili9881-7inch…`
+  line; that display is detected automatically.
 - **Battery:** a power bank is fine to start. A UPS HAT gives a cleaner build with a
   battery gauge and safe shutdown when the battery runs low.
 - **Case:** a small hard case with a foam cut-out, or a 3D-printed shell.

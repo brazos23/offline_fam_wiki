@@ -41,5 +41,14 @@ for f in /etc/xdg/pcmanfm/*/desktop-items-*.conf; do
          -e 's|^desktop_shadow=.*|desktop_shadow=#f3ead7|' "$f"
 done
 
+# Raspberry Pi Touch Display 2: switch on its driver, in landscape with the
+# ribbon cable on the left (rotation=90, confirmed on the deck). Harmless on a
+# Pi with no touchscreen (TV only, or a Pi Zero 2 W). For the older 7" display,
+# or the other way up, see the README.
+CFG=/boot/firmware/config.txt
+if [ -f "$CFG" ] && ! grep -q "vc4-kms-dsi-ili9881-7inch" "$CFG"; then
+  printf '\n[all]\n# Touch Display 2, landscape (ribbon on the left)\ndtoverlay=vc4-kms-dsi-ili9881-7inch,rotation=90\n' >> "$CFG"
+fi
+
 # Library folder ready for the downloads.
 install -d -m 755 /srv/library/zims
