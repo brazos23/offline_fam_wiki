@@ -22,11 +22,14 @@ import re
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
 CATALOG = os.environ.get("KIWIX_CATALOG", "https://library.kiwix.org")
+# Some download mirrors refuse Python's default identification ("Python-urllib").
+UA = {"User-Agent": "offline-family-wiki-deck/1.0 (+https://github.com/brazos23/offline_fam_wiki)"}
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 # name, short description, in starter set?
@@ -48,9 +51,18 @@ RECOMMENDED = [
 ]
 
 
+# Other names Kiwix has used for some recommended collections; tried in order
+# when the main name isn't in the catalog.
+ALTERNATES = {
+    "wikipedia_en_simple_all_maxi": ["wikipedia_simple_all_maxi", "wikipedia_en_simple_all_nopic",
+                                     "wikipedia_simple_all_nopic"],
+    "mdwiki_en_all_maxi": ["mdwiki_en_all_nopic", "wikipedia_en_medicine_maxi", "wikipedia_en_medicine_nopic"],
+}
+
+
 def fetch_entries(**params):
     url = CATALOG + "/catalog/v2/entries?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=60) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
         root = ET.fromstring(r.read())
     out = []
     for e in root.iter(ATOM + "entry"):
@@ -134,10 +146,40 @@ def report(**info):
         pass
 
 
+def mirrors(url):
+    """Download addresses for a file: the main one, then the mirrors in its .meta4 list."""
+    urls = [url]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url + ".meta4", headers=UA), timeout=30) as r:
+            xml = r.read().decode(errors="replace")
+        for m in re.findall(r"<url[^>]*>([^<]+)</url>", xml):
+            m = m.strip()
+            if m.startswith("http") and m not in urls:
+                urls.append(m)
+    except Exception:
+        pass
+    return urls
+
+
+def download_any(url, dest, label=None):
+    """Download from the first address that works; resumes where a previous try stopped."""
+    last = None
+    for u in mirrors(url):
+        try:
+            return download(u, dest, label)
+        except urllib.error.HTTPError as e:
+            last = e
+            print(f"\n  ({urllib.parse.urlparse(u).netloc} said {e.code}; trying another mirror)")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = e
+            print(f"\n  ({urllib.parse.urlparse(u).netloc}: {e}; trying another mirror)")
+    raise last or RuntimeError("no download address worked")
+
+
 def download(url, dest, label=None):
     part = dest + ".part"
     have = os.path.getsize(part) if os.path.exists(part) else 0
-    req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+    req = urllib.request.Request(url, headers=dict(UA, **({"Range": f"bytes={have}-"} if have else {})))
     with urllib.request.urlopen(req, timeout=60) as r:
         if have and r.status != 206:
             have = 0  # server ignored the resume request; start over
@@ -184,6 +226,13 @@ def fetch(names, folder, replace_old=False):
         report(state="checking", name=name, index=i, count=len(names))
         try:
             e = newest(name)
+            for alt in ALTERNATES.get(name, []):
+                if e:
+                    break
+                e = newest(alt)
+                if e:
+                    print(f"  ({name} is listed as {alt} in the catalog)")
+                    name = alt
         except Exception as ex:
             print(f"! {name}: catalog unreachable ({ex})")
             failed.append(name)
@@ -208,7 +257,7 @@ def fetch(names, folder, replace_old=False):
             print(f"> {fname} ({gb(e['size']).strip()})")
             report(state="downloading", file=fname, done=0, total=e["size"], index=i, count=len(names))
             try:
-                download(e["url"], dest, label=fname)
+                download_any(e["url"], dest, label=fname)
             except KeyboardInterrupt:
                 sys.exit("\nPaused. Run the same command again to continue.")
             except Exception as ex:
