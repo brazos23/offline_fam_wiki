@@ -159,6 +159,17 @@ class TempSwap:
         if mem_total_gb() >= 2 or free_gb(os.path.dirname(self.path)) < 60:
             return self
         try:
+            with open("/proc/swaps") as f:
+                active = any(line.split()[0] == self.path for line in f.readlines()[1:] if line.strip())
+        except OSError:
+            active = False
+        if active:   # left on by an earlier run that was cut off: just use it
+            self.on = True
+            print("(reusing the temporary swap file from an earlier run)")
+            return self
+        try:
+            if os.path.exists(self.path):
+                os.remove(self.path)
             subprocess.run(["fallocate", "-l", "2G", self.path], check=True)
             os.chmod(self.path, 0o600)
             subprocess.run(["mkswap", self.path], check=True, capture_output=True)
