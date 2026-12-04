@@ -41,6 +41,9 @@ if pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null; then
 fi
 rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
 
+# Touch: native Wayland (real touch, not touch pretending to be a mouse) and the
+# on-screen keyboard (squeekboard) for text boxes.
 exec "$BROWSER" --kiosk --user-data-dir="$PROFILE" --noerrdialogs --disable-session-crashed-bubble \
+  --ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3 \
   --no-first-run --disable-translate --password-store=basic --check-for-update-interval=31536000 \
   "$URL"

@@ -140,6 +140,10 @@ install -d -m 755 /opt/deck/map /srv/library/maps
 cp -r "$HERE/map/." /opt/deck/map/
 find /opt/deck/map -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX /opt/deck/map
+# Touch helpers for the deck's own screen: the Back/Home bar and the PDF reader.
+install -d -m 755 /opt/deck/ui
+cp -r "$HERE/ui/." /opt/deck/ui/
+chmod -R a+rX /opt/deck/ui
 cat > /etc/systemd/system/deck-map-search.service <<UNIT
 [Unit]
 Description=Offline map search (US addresses, towns, places)
@@ -255,6 +259,21 @@ if [ "$KIOSK" = 1 ]; then
   mkdir -p /opt/deck
   install -m 644 "$HERE/launcher/deck-launcher.py" "$HERE/launcher/launcher.html" "$HERE/launcher/collections.html" "$HERE/get_zims.py" /opt/deck/
   install -m 755 "$HERE/launcher/deck-home" /usr/local/bin/deck-home
+  # On-screen keyboard for the touch screen (squeekboard): starts by itself when a
+  # touch screen is found at login; text boxes on the deck's pages bring it up.
+  apt-get install -y -qq squeekboard >/dev/null 2>&1 || echo "    (couldn't install squeekboard: no on-screen keyboard)"
+  if command -v raspi-config >/dev/null && command -v squeekboard >/dev/null; then
+    raspi-config nonint do_squeekboard S2 >/dev/null 2>&1 || true
+  fi
+  # Every Chromium window: real touch (native Wayland) and the on-screen keyboard.
+  if [ -d /etc/chromium.d ] || command -v chromium >/dev/null; then
+    install -d /etc/chromium.d
+    cat > /etc/chromium.d/deck-touch <<'FLAGS'
+# Added by the deck's setup: touch screens get real touch (not mouse emulation)
+# and the on-screen keyboard (squeekboard) in text boxes.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform-hint=auto --enable-wayland-ime --wayland-text-input-version=3"
+FLAGS
+  fi
   # The home screen's Update button (newest deck software + collections).
   install -m 755 "$HERE/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-setup
   install -d -m 755 /var/lib/cyberdeck

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF</title>
+<!-- The deck's PDF reader, made for fingers. On the deck's own screen, nginx shows
+     this page in place of any PDF (same address), and the page then loads the PDF
+     itself with PDF.js. Big buttons: Back, page up/down, zoom, fit to width. -->
+<style>
+  :root { --bg:#3a3833; --bar:#f3ead7; --fg:#1d1d1b; --accent:#4c663b; --line:#ddd3bf; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); font:600 17px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg);
+         display:flex; flex-direction:column; overflow:hidden; }
+  .bar { flex:none; display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--bar); }
+  header.bar { border-bottom:2px solid var(--line); }
+  footer.bar { border-top:2px solid var(--line); }
+  button { height:48px; min-width:56px; padding:0 16px; border-radius:12px; border:2px solid var(--accent); background:#fff;
+           color:var(--accent); font:inherit; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;
+           touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  button:active { background:var(--accent); color:#fff; }
+  button:disabled { opacity:.4; }
+  button.main { background:var(--accent); color:#fff; }
+  svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.05rem; padding:0 6px; }
+  .zoom { min-width:3.6em; text-align:center; color:#5a5850; }
+  #pages { flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:12px 0 24px; touch-action:pan-x pan-y pinch-zoom; }
+  .page { position:relative; margin:0 auto 12px; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.4); }
+  .page canvas { display:block; width:100%; height:100%; }
+  .page .num { position:absolute; right:8px; bottom:6px; font-size:12px; color:#999; }
+  #slider { flex:1; min-width:0; height:40px; accent-color:var(--accent); }
+  #pageinfo { min-width:7.5em; text-align:center; white-space:nowrap; }
+  .msg { color:#f3ead7; text-align:center; padding:40px 20px; font-weight:500; }
+  .msg a { color:#cfe0bd; }
+  @media (max-width: 700px) { .hide-small { display:none; } button { padding:0 12px; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <button id="back" class="main" type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
+  <div class="title" id="title">Opening…</div>
+  <button id="out" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg></button>
+  <span class="zoom" id="zoom">100%</span>
+  <button id="in" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/></svg></button>
+  <button id="fit" type="button" aria-label="Fit to width"><svg viewBox="0 0 24 24"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg><span class="hide-small">Fit</span></button>
+</header>
+<div id="pages" tabindex="0"></div>
+<footer class="bar">
+  <button id="prev" type="button" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg><span class="hide-small">Previous</span></button>
+  <input id="slider" type="range" min="1" max="1" value="1" aria-label="Go to page">
+  <span id="pageinfo">–</span>
+  <button id="next" type="button" aria-label="Next page"><span class="hide-small">Next</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+</footer>
+
+<script type="module">
+  import * as pdfjs from "/deck/ui/pdfjs/pdf.min.mjs";
+  pdfjs.GlobalWorkerOptions.workerSrc = "/deck/ui/pdfjs/pdf.worker.min.mjs";
+
+  const $ = (id) => document.getElementById(id);
+  const box = $("pages");
+  const src = location.pathname + location.search;      // the PDF has this page's own address
+  const HOME = "http://127.0.0.1:8088/";
+  let pdf, pages = [], scale = 1, fitScale = 1, fitMode = true, current = 1, baseW = 612;
+
+  // Back: to where the PDF was opened from; with nothing to go back to, home.
+  $("back").onclick = () => { if (history.length > 1) history.back(); else location.href = HOME; };
+
+  function nameFromPath() {
+    const parts = decodeURIComponent(location.pathname).split("/").filter(Boolean);
+    let n = parts.pop() || "PDF";
+    if (/^original\.pdf$/i.test(n) && parts.length) n = parts.pop();   // the family library keeps books as <book>/original.pdf
+    return n.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  }
+
+  function wantedPage() {
+    const m = /(?:^#|&)page=(\d+)/.exec(location.hash);
+    return m ? +m[1] : 1;
+  }
+
+  // ---- layout ----
+  function availWidth() { return box.clientWidth - 24; }
+  function setZoomLabel() { $("zoom").textContent = Math.round(scale / fitScale * 100) + "%"; }
+
+  function layout(keepPage) {
+    const keep = keepPage || current;
+    fitScale = availWidth() / baseW;
+    if (fitMode) scale = fitScale;
+    for (const p of pages) {
+      p.el.style.width = Math.floor(p.w * scale) + "px";
+      p.el.style.height = Math.floor(p.h * scale) + "px";
+      p.rendered = 0;                                   // draw again at the new size
+    }
+    setZoomLabel();
+    goTo(keep, true);
+    queue();
+  }
+
+  function zoomBy(f) {
+    fitMode = false;
+    scale = Math.min(fitScale * 4, Math.max(fitScale * 0.5, scale * f));
+    layout();
+  }
+  $("in").onclick = () => zoomBy(1.25);
+  $("out").onclick = () => zoomBy(0.8);
+  $("fit").onclick = () => { fitMode = true; layout(); };
+
+  // ---- pages ----
+  function goTo(n, instant) {
+    n = Math.max(1, Math.min(pages.length, n));
+    const p = pages[n - 1]; if (!p) return;
+    box.scrollTo({ top: p.el.offsetTop - 12, behavior: instant ? "auto" : "smooth" });
+    setCurrent(n);
+  }
+  function setCurrent(n) {
+    current = n;
+    $("pageinfo").textContent = "Page " + n + " of " + pages.length;
+    $("slider").value = n;
+    $("prev").disabled = n <= 1; $("next").disabled = n >= pages.length;
+  }
+  $("prev").onclick = () => goTo(current - 1);
+  $("next").onclick = () => goTo(current + 1);
+  $("slider").oninput = (e) => goTo(+e.target.value, true);
+  addEventListener("keydown", (e) => {
+    if (e.key === "PageDown" || e.key === "ArrowRight") goTo(current + 1);
+    else if (e.key === "PageUp" || e.key === "ArrowLeft") goTo(current - 1);
+    else if (e.key === "Home") goTo(1); else if (e.key === "End") goTo(pages.length);
+  });
+
+  // Which page is in view, and draw only the pages near it (the Pi 3 has little memory).
+  let busy = false, again = false, scrollTimer;
+  box.addEventListener("scroll", () => {
+    const mid = box.scrollTop + box.clientHeight / 3;
+    let n = 1;
+    for (const p of pages) { if (p.el.offsetTop <= mid) n = p.n; else break; }
+    if (n !== current) setCurrent(n);
+    clearTimeout(scrollTimer); scrollTimer = setTimeout(queue, 120);
+  }, { passive: true });
+
+  async function queue() {
+    if (busy) { again = true; return; }
+    busy = true;
+    do {
+      again = false;
+      const want = new Set([current - 1, current, current + 1, current + 2]);
+      for (const p of pages) {                          // free pages far away
+        if (!want.has(p.n) && p.canvas && Math.abs(p.n - current) > 4) { p.canvas.remove(); p.canvas = null; p.rendered = 0; }
+      }
+      for (const n of [current, current + 1, current - 1, current + 2]) {
+        const p = pages[n - 1];
+        if (p && p.rendered !== scale) await draw(p);
+        if (again) break;
+      }
+    } while (again);
+    busy = false;
+  }
+
+  async function draw(p) {
+    const page = await pdf.getPage(p.n);
+    const v = page.getViewport({ scale: 1 });
+    if (Math.abs(v.width - p.w) > 1 || Math.abs(v.height - p.h) > 1) {
+      p.w = v.width; p.h = v.height;
+      p.el.style.width = Math.floor(p.w * scale) + "px"; p.el.style.height = Math.floor(p.h * scale) + "px";
+    }
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const vp = page.getViewport({ scale: scale * ratio });
+    const c = document.createElement("canvas");
+    c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    try {
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    } catch (e) { return; }
+    if (p.canvas) p.canvas.remove();
+    p.el.insertBefore(c, p.el.firstChild);
+    p.canvas = c; p.rendered = scale;
+    page.cleanup();
+  }
+
+  // Pinch on the page zooms the PDF (not the whole screen).
+  let pinch = null;
+  box.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) pinch = { d: dist(e.touches), s: scale };
+  }, { passive: true });
+  box.addEventListener("touchmove", (e) => {
+    if (pinch && e.touches.length === 2) {
+      e.preventDefault();
+      const f = dist(e.touches) / pinch.d;
+      $("zoom").textContent = Math.round(pinch.s * f / fitScale * 100) + "%";
+      box.style.transform = "scale(" + f + ")"; box.style.transformOrigin = "50% 30%";
+      pinch.f = f;
+    }
+  }, { passive: false });
+  box.addEventListener("touchend", () => {
+    if (!pinch) return;
+    const f = pinch.f || 1, s = pinch.s; pinch = null; box.style.transform = "";
+    if (Math.abs(f - 1) > 0.05) { fitMode = false; scale = Math.min(fitScale * 4, Math.max(fitScale * 0.5, s * f)); layout(); }
+  });
+  function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+
+  let resizeTimer;
+  addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => layout(), 200); });
+
+  // ---- open ----
+  function fail(msg) {
+    box.innerHTML = "";
+    const d = document.createElement("div"); d.className = "msg"; d.textContent = msg; box.appendChild(d);
+    $("title").textContent = nameFromPath();
+  }
+  try {
+    pdf = await pdfjs.getDocument({
+      url: src,
+      cMapUrl: "/deck/ui/pdfjs/cmaps/", cMapPacked: true,
+      standardFontDataUrl: "/deck/ui/pdfjs/standard_fonts/",
+      wasmUrl: "/deck/ui/pdfjs/wasm/", iccUrl: "/deck/ui/pdfjs/iccs/",
+      isEvalSupported: false, enableXfa: false,
+    }).promise;
+  } catch (e) {
+    fail("This PDF couldn't be opened. (" + (e && e.message || e) + ")");
+    throw e;
+  }
+  let title = nameFromPath();
+  try {
+    const meta = await pdf.getMetadata();
+    const t = meta && meta.info && meta.info.Title;
+    if (t && t.trim().length > 3 && !/^(untitled|microsoft|.*\.(docx?|indd|pdf))$/i.test(t.trim())) title = t.trim();
+  } catch (e) {}
+  $("title").textContent = title; document.title = title;
+
+  // Page boxes first, all at the first page's size (asking every page for its own
+  // size takes long on big books); a page that differs is corrected when it's drawn.
+  const first = await pdf.getPage(1);
+  const v1 = first.getViewport({ scale: 1 });
+  baseW = v1.width;
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const el = document.createElement("div"); el.className = "page";
+    const num = document.createElement("span"); num.className = "num"; num.textContent = n; el.appendChild(num);
+    box.appendChild(el);
+    pages.push({ n, w: v1.width, h: v1.height, el, canvas: null, rendered: 0 });
+  }
+  $("slider").max = pages.length;
+  layout(wantedPage());
+</script>
+</body>
+</html>

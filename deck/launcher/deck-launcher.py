@@ -57,6 +57,38 @@ def installed_collections():
     return out
 
 
+def ui_file(name):
+    """deck/ui files: /opt/deck/ui on the deck, ../ui in the repo."""
+    for d in (os.path.join(HERE, "ui"), os.path.join(os.path.dirname(HERE), "ui")):
+        if os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
+OSK_CALL = ["busctl", "--user", "call", "sm.puri.OSK0", "/sm/puri/OSK0", "sm.puri.OSK0", "SetVisible", "b"]
+
+
+def osk(show):
+    """Show or hide the on-screen keyboard (squeekboard, part of Raspberry Pi OS)."""
+    if not shutil.which("busctl"):
+        return {"ok": False, "error": "busctl is missing"}
+    arg = "true" if show else "false"
+    r = subprocess.run(OSK_CALL + [arg], capture_output=True, text=True, timeout=5)
+    if r.returncode == 0:
+        return {"ok": True}
+    if not show:
+        return {"ok": True}
+    if not shutil.which("squeekboard"):
+        return {"ok": False, "error": "The on-screen keyboard (squeekboard) isn't installed."}
+    spawn(["squeekboard"])                  # not running yet (no touch screen found at login)
+    for _ in range(20):
+        time.sleep(0.25)
+        r = subprocess.run(OSK_CALL + [arg], capture_output=True, text=True, timeout=5)
+        if r.returncode == 0:
+            return {"ok": True}
+    return {"ok": False, "error": "The on-screen keyboard didn't start."}
+
+
 def free_bytes():
     try:
         return shutil.disk_usage(ZIM_DIR).free
@@ -100,7 +132,8 @@ DECK_CTL = shlex.split(os.environ.get("DECK_CTL", "sudo -n /usr/local/sbin/deck-
 BROWSER = CONF.get("BROWSER") or shutil.which("chromium") or shutil.which("chromium-browser") or "chromium"
 
 APPS = {
-    "chromium": [BROWSER, "--new-window"],
+    "chromium": [BROWSER, "--new-window", "--ozone-platform-hint=auto", "--enable-wayland-ime",
+                 "--wayland-text-input-version=3"],
     "files": ["pcmanfm"],
     "terminal": ["lxterminal"],
 }
@@ -193,6 +226,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/collections":
             with open(os.path.join(HERE, "collections.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
+        if path == "/deckbar.js":
+            f = ui_file("deckbar.js")
+            if f:
+                with open(f, "rb") as fh:
+                    return self.send(200, fh.read(), "application/javascript")
         if path == "/api/collections":
             return self.send(200, {
                 "installed": installed_collections(), "free": free_bytes(),
@@ -292,6 +330,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(f, str):
                 return self.send(400, {"ok": False, "error": "bad request"})
             return self.send(200, ctl("collections-remove", f, timeout=30))
+
+        if path == "/api/osk":
+            return self.send(200, osk(bool(body.get("show"))))
 
         if path == "/api/update":
             return self.send(200, ctl("update", timeout=30))

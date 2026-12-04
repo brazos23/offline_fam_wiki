@@ -250,8 +250,15 @@ VPN shows "Not set up" until you add one (see step 7).
 - **Search:** type in the big box, for example `purify water`, `broken arm splint`
   or `snake bite`. Results come from every collection, with your own manuals mixed
   in with Wikipedia.
-- **Go back:** the 🏠 button at the top of a page returns to the library's front page.
-  **← Deck home** at its top-left returns to the home screen.
+- **Go back:** the bar along the bottom of every library page on the deck's screen
+  has **Back**, **Home** (the deck's home screen), text size **A−** / **A+** (bigger
+  text makes links easier to hit with a finger; the size is remembered), and
+  **Keyboard**. The 🏠 button at the top of a page returns to the library's front page.
+- **PDFs** open in the deck's own reader: big **Back**, **Previous** / **Next**, a page
+  slider, zoom and **Fit**, and pinch to zoom. Phones on the hotspot open PDFs as usual.
+- **Typing without a keyboard:** tap any search box and the on-screen keyboard comes
+  up. If it doesn't, tap **Keyboard** in the bottom bar. (It's Raspberry Pi's own
+  keyboard, squeekboard; it also works in the Web browser.)
 - **On a phone:** pick **Phone hotspot**. A QR code appears; it shows one code at a
   time so phones don't scan the wrong one:
   1. **1 · Join Wi-Fi:** scan it to join the deck's Wi-Fi without typing the password.

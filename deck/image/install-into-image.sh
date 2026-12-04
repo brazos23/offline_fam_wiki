@@ -10,6 +10,8 @@ install -m 755 "$SRC/deck/firstboot/cyberdeck-setup" /usr/local/sbin/cyberdeck-s
 install -d /opt/deck
 install -m 644 "$SRC/deck/launcher/deck-launcher.py" "$SRC/deck/launcher/launcher.html" "$SRC/deck/launcher/collections.html" "$SRC/deck/get_zims.py" /opt/deck/
 install -m 755 "$SRC/deck/launcher/deck-home" /usr/local/bin/deck-home
+install -d -m 755 /opt/deck/ui
+cp -r "$SRC/deck/ui/." /opt/deck/ui/
 
 # First start: set up from the internet (see deck/firstboot/cyberdeck-setup).
 install -m 644 "$SRC/deck/firstboot/cyberdeck-firstboot.service" /etc/systemd/system/
